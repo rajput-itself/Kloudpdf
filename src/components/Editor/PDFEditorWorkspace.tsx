@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
-import { ToolDefinition } from '../../types';
+import { ToolDefinition, ToolId } from '../../types';
+import { ToolSeoSection } from '../SEO/ToolSeoSection';
 import {
   EditorObject,
   EditorToolMode,
@@ -52,6 +53,7 @@ import './PDFEditorWorkspace.css';
 interface PDFEditorWorkspaceProps {
   tool: ToolDefinition;
   onBack: () => void;
+  onSelectTool?: (toolId: ToolId) => void;
   initialFile?: File;
 }
 
@@ -60,6 +62,7 @@ const MAX_HISTORY_LENGTH = 30;
 export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
   tool,
   onBack,
+  onSelectTool,
   initialFile,
 }) => {
   // Document state
@@ -1127,6 +1130,7 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
             />
           </div>
         </div>
+        {onSelectTool && <ToolSeoSection toolId={tool.id} onSelectTool={onSelectTool} />}
       </div>
     );
   }

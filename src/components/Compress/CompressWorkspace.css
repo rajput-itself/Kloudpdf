@@ -81,6 +81,7 @@
   text-align: left;
 }
 
+.compress-hero-box h1,
 .compress-hero-box h2 {
   font-size: var(--text-2xl);
   font-weight: 600;

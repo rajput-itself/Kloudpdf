@@ -6,6 +6,8 @@ import { Modal } from './components/common/Modal/Modal';
 import { TOOLS } from './config/tools';
 import { ToolId } from './types';
 import { Loader2 } from 'lucide-react';
+import { CorporateRouteId } from './config/site';
+import { resolveAppRoute, ResolvedRoute } from './utils/routing';
 import {
   loadRouteScroll,
   loadSessionState,
@@ -13,6 +15,12 @@ import {
   saveRouteScroll,
   saveSessionState,
 } from './utils/sessionState';
+
+const CorporatePage = lazy(() =>
+  import('./pages/Corporate/CorporatePage').then((module) => ({
+    default: module.CorporatePage,
+  }))
+);
 
 const ToolWorkspace = lazy(() =>
   import('./pages/tools/ToolWorkspace').then((module) => ({
@@ -50,25 +58,16 @@ const BatchWorkspace = lazy(() =>
   }))
 );
 
-const resolveRoute = (hash: string): { toolId: ToolId | null; isInvalid: boolean } => {
-  const rawHash = hash.replace(/^#\/?/, '').trim();
-  if (!rawHash || rawHash === 'tools' || rawHash === 'about' || rawHash === 'contact') {
-    return { toolId: null, isInvalid: false };
-  }
-  if (rawHash === 'edit-pdf' || rawHash === 'edit') return { toolId: 'edit-pdf', isInvalid: false };
-  if (rawHash === 'ocr-pdf' || rawHash === 'ocr') return { toolId: 'ocr-pdf', isInvalid: false };
-  if (rawHash === 'redact-pdf' || rawHash === 'redact') return { toolId: 'redact-pdf', isInvalid: false };
-  if (rawHash === 'compress-pdf' || rawHash === 'compress') return { toolId: 'compress-pdf', isInvalid: false };
-  if (rawHash === 'batch-pdf' || rawHash === 'batch') return { toolId: 'batch-pdf', isInvalid: false };
-  const exact = TOOLS.find((t) => t.id === rawHash);
-  if (exact) return { toolId: exact.id, isInvalid: false };
-  return { toolId: null, isInvalid: true };
+const getRouteScrollKey = (route: ResolvedRoute): string => {
+  if (route.kind === 'tool') return route.toolId;
+  if (route.kind === 'corporate') return route.corporateId;
+  return route.kind;
 };
 
 export default function App() {
-  const initialRoute = resolveRoute(window.location.hash);
-  const [currentToolId, setCurrentToolId] = useState<ToolId | null>(initialRoute.toolId);
-  const [isInvalidRoute, setIsInvalidRoute] = useState<boolean>(initialRoute.isInvalid);
+  const [route, setRoute] = useState<ResolvedRoute>(() =>
+    resolveAppRoute(window.location.pathname, window.location.hash)
+  );
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     try {
       return localStorage.getItem('kloudpdf_theme') === 'dark' ? 'dark' : 'light';
@@ -90,11 +89,11 @@ export default function App() {
   }, [modalType]);
 
   // Preserve & restore scroll position per route across page refreshes
+  const routeKey = getRouteScrollKey(route);
   useEffect(() => {
     if ('scrollRestoration' in window.history) {
       window.history.scrollRestoration = 'manual';
     }
-    const routeKey = currentToolId || 'home';
     let cancelRestore = () => {};
 
     if (!isExplicitNavRef.current) {
@@ -124,7 +123,7 @@ export default function App() {
       window.removeEventListener('pagehide', persistScroll);
       window.removeEventListener('beforeunload', persistScroll);
     };
-  }, [currentToolId]);
+  }, [routeKey]);
 
   // Sync theme attribute on documentElement
   useEffect(() => {
@@ -146,81 +145,67 @@ export default function App() {
     return () => window.removeEventListener('kloudpdf-sw-update', onSwUpdate);
   }, []);
 
-  // Synchronize hash with state for browser history and direct bookmarks
+  // Normalize legacy hash URLs / trailing slashes & synchronize browser history navigation
   useEffect(() => {
-    const handleHashChange = () => {
-      const next = resolveRoute(window.location.hash);
-      setCurrentToolId(next.toolId);
-      setIsInvalidRoute(next.isInvalid);
+    const syncFromLocation = () => {
+      const next = resolveAppRoute(window.location.pathname, window.location.hash);
+      if (next.redirectTo) {
+        window.history.replaceState(null, '', next.redirectTo);
+      }
+      setRoute(next);
     };
 
-    window.addEventListener('hashchange', handleHashChange);
-    return () => window.removeEventListener('hashchange', handleHashChange);
+    syncFromLocation();
+    window.addEventListener('popstate', syncFromLocation);
+    window.addEventListener('hashchange', syncFromLocation);
+    return () => {
+      window.removeEventListener('popstate', syncFromLocation);
+      window.removeEventListener('hashchange', syncFromLocation);
+    };
   }, []);
 
+  const currentToolId = route.kind === 'tool' ? route.toolId : null;
   const selectedTool = currentToolId ? TOOLS.find((t) => t.id === currentToolId) : null;
 
-  // Dynamic SEO title, description & canonical tags per active route
+  // Dynamic SEO title, description, robots, canonical, social metadata & JSON-LD per route
   useEffect(() => {
-    const baseTitle = 'KloudPDF — PDF tools. Made simple.';
-    const defaultDesc =
-      'KloudPDF — Privacy-first, 100% browser-based PDF tools: edit, compress, merge, split, OCR, redact, convert, and batch process documents locally on your device.';
-
-    if (isInvalidRoute) {
-      document.title = 'Page Not Found — KloudPDF';
-    } else if (selectedTool) {
-      const toolTitle = `${selectedTool.name} — KloudPDF`;
-      const toolDesc = `${selectedTool.description} Runs 100% locally in your browser.`;
-      const toolUrl = `https://kloudpdf.com/#/${selectedTool.id}`;
-      document.title = toolTitle;
-      const metaDesc = document.querySelector('meta[name="description"]');
-      if (metaDesc) metaDesc.setAttribute('content', toolDesc);
-      const canonical = document.querySelector('link[rel="canonical"]');
-      if (canonical) canonical.setAttribute('href', toolUrl);
-      const ogTitle = document.querySelector('meta[property="og:title"]');
-      if (ogTitle) ogTitle.setAttribute('content', toolTitle);
-      const ogDesc = document.querySelector('meta[property="og:description"]');
-      if (ogDesc) ogDesc.setAttribute('content', toolDesc);
-      const ogUrl = document.querySelector('meta[property="og:url"]');
-      if (ogUrl) ogUrl.setAttribute('content', toolUrl);
-    } else {
-      document.title = baseTitle;
-      const metaDesc = document.querySelector('meta[name="description"]');
-      if (metaDesc) metaDesc.setAttribute('content', defaultDesc);
-      const canonical = document.querySelector('link[rel="canonical"]');
-      if (canonical) canonical.setAttribute('href', 'https://kloudpdf.com/');
-      const ogTitle = document.querySelector('meta[property="og:title"]');
-      if (ogTitle) ogTitle.setAttribute('content', 'KloudPDF — Privacy-First Browser PDF Platform');
-      const ogDesc = document.querySelector('meta[property="og:description"]');
-      if (ogDesc) {
-        ogDesc.setAttribute(
-          'content',
-          'Edit, compress, convert, OCR, redact, and batch process PDFs directly inside your browser without uploading files to any server.'
-        );
+    let cancelled = false;
+    import('./utils/routeSeoSync').then(({ syncDocumentHeadForRoute }) => {
+      if (!cancelled) {
+        syncDocumentHeadForRoute(route);
       }
-      const ogUrl = document.querySelector('meta[property="og:url"]');
-      if (ogUrl) ogUrl.setAttribute('content', 'https://kloudpdf.com/');
-    }
-  }, [selectedTool, isInvalidRoute]);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [route]);
 
   const handleSelectTool = (toolId: ToolId) => {
-    saveRouteScroll(currentToolId || 'home', window.scrollY);
+    saveRouteScroll(routeKey, window.scrollY);
     isExplicitNavRef.current = true;
     saveRouteScroll(toolId, 0);
-    window.location.hash = `#/${toolId}`;
-    setCurrentToolId(toolId);
-    setIsInvalidRoute(false);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.history.pushState(null, '', `/${toolId}/`);
+    setRoute({ kind: 'tool', toolId, canonicalPath: `/${toolId}/` });
+    window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
   const handleNavigateHome = () => {
-    saveRouteScroll(currentToolId || 'home', window.scrollY);
+    saveRouteScroll(routeKey, window.scrollY);
     isExplicitNavRef.current = true;
     saveRouteScroll('home', 0);
-    window.location.hash = '';
-    setCurrentToolId(null);
-    setIsInvalidRoute(false);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.history.pushState(null, '', '/');
+    setRoute({ kind: 'home', canonicalPath: '/' });
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  };
+
+  const handleNavigatePath = (targetPath: string) => {
+    const resolved = resolveAppRoute(targetPath, '');
+    saveRouteScroll(routeKey, window.scrollY);
+    isExplicitNavRef.current = true;
+    saveRouteScroll(getRouteScrollKey(resolved), 0);
+    window.history.pushState(null, '', resolved.canonicalPath || targetPath);
+    setRoute(resolved);
+    window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
   return (
@@ -281,16 +266,38 @@ export default function App() {
       )}
 
       <main id="main-content" className="main-content">
-        {isInvalidRoute ? (
+        {route.kind === 'not-found' ? (
           <div style={{ textAlign: 'center', padding: '5rem 1.5rem', maxWidth: '540px', margin: '0 auto' }}>
-            <h1 style={{ fontSize: '2.25rem', fontWeight: 700, letterSpacing: '-0.025em', marginBottom: '0.75rem' }}>404 — Tool Not Found</h1>
+            <h1 style={{ fontSize: '2.25rem', fontWeight: 700, letterSpacing: '-0.025em', marginBottom: '0.75rem' }}>404 — Page Not Found</h1>
             <p style={{ color: 'var(--color-text-secondary)', marginBottom: '1.5rem' }}>
-              The requested PDF tool route does not exist. Explore all available privacy-first tools from the KloudPDF home directory.
+              The requested PDF tool or page does not exist. Explore all available privacy-first tools from the KloudPDF home directory.
             </p>
-            <button type="button" className="btn btn-primary btn-md" onClick={handleNavigateHome}>
+            <a
+              href="/"
+              className="btn btn-primary btn-md"
+              onClick={(e) => {
+                e.preventDefault();
+                handleNavigateHome();
+              }}
+            >
               Return to All PDF Tools
-            </button>
+            </a>
           </div>
+        ) : route.kind === 'corporate' ? (
+          <Suspense
+            fallback={
+              <div className="route-loader-fallback" style={{ minHeight: '50vh' }}>
+                <Loader2 size={28} className="spin-icon" />
+                <p className="route-loader-label">Loading page…</p>
+              </div>
+            }
+          >
+            <CorporatePage
+              pageId={route.corporateId as CorporateRouteId}
+              onNavigateHome={handleNavigateHome}
+              onNavigatePath={handleNavigatePath}
+            />
+          </Suspense>
         ) : selectedTool ? (
           selectedTool.id === 'edit-pdf' ? (
             <Suspense
@@ -304,6 +311,7 @@ export default function App() {
               <PDFEditorWorkspace
                 tool={selectedTool}
                 onBack={handleNavigateHome}
+                onSelectTool={handleSelectTool}
                 initialFile={editorInitialFile || undefined}
               />
             </Suspense>
@@ -319,6 +327,7 @@ export default function App() {
               <OCRWorkspace
                 tool={selectedTool}
                 onBack={handleNavigateHome}
+                onSelectTool={handleSelectTool}
                 onOpenInEditor={(file) => {
                   setEditorInitialFile(file);
                   handleSelectTool('edit-pdf');
@@ -337,6 +346,7 @@ export default function App() {
               <RedactWorkspace
                 tool={selectedTool}
                 onBack={handleNavigateHome}
+                onSelectTool={handleSelectTool}
               />
             </Suspense>
           ) : selectedTool.id === 'compress-pdf' ? (
@@ -351,6 +361,7 @@ export default function App() {
               <CompressWorkspace
                 tool={selectedTool}
                 onBack={handleNavigateHome}
+                onSelectTool={handleSelectTool}
               />
             </Suspense>
           ) : selectedTool.id === 'batch-pdf' ? (
@@ -365,6 +376,7 @@ export default function App() {
               <BatchWorkspace
                 tool={selectedTool}
                 onBack={handleNavigateHome}
+                onSelectTool={handleSelectTool}
               />
             </Suspense>
           ) : (
@@ -376,7 +388,11 @@ export default function App() {
                 </div>
               }
             >
-              <ToolWorkspace tool={selectedTool} onBack={handleNavigateHome} />
+              <ToolWorkspace
+                tool={selectedTool}
+                onBack={handleNavigateHome}
+                onSelectTool={handleSelectTool}
+              />
             </Suspense>
           )
         ) : (
@@ -391,6 +407,7 @@ export default function App() {
         selectedTool?.id !== 'batch-pdf' && (
         <Footer
           onNavigateHome={handleNavigateHome}
+          onNavigatePath={handleNavigatePath}
           onOpenAbout={() => setModalType('about')}
           onOpenContact={() => setModalType('contact')}
           onOpenPrivacy={() => setModalType('privacy')}
@@ -456,11 +473,10 @@ export default function App() {
             aaprin.com
           </a>
           )<br />
-          <strong>Email:</strong> support@kloudpdf.internal<br />
           <strong>GitHub:</strong> github.com/KloudPDF
         </p>
         <p className="text-secondary" style={{ fontSize: '0.85rem' }}>
-          Note: Since KloudPDF is entirely client-side, neither KloudPDF nor Aaprin Technologies and Solution LLP ever receives or has access to your uploaded files or documents.
+          A dedicated public support email is currently being provisioned. Because KloudPDF is entirely client-side, neither KloudPDF nor Aaprin Technologies and Solution LLP ever receives or has access to your uploaded files or documents.
         </p>
       </Modal>
 

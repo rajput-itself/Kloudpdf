@@ -88,12 +88,16 @@ export const Header: React.FC<HeaderProps> = ({
           </a>
 
           <nav className="header-nav" aria-label="Main Navigation">
-            <a href="#tools" onClick={handleToolsClick} className="header-link">
+            <a href="/#tools-section" onClick={handleToolsClick} className="header-link">
               Tools
             </a>
-            <a href="#about" onClick={handleAboutClick} className="header-link">
+            <button
+              type="button"
+              onClick={handleAboutClick}
+              className="header-link"
+            >
               About
-            </a>
+            </button>
             {onOpenFaq && (
               <button
                 type="button"
@@ -103,9 +107,13 @@ export const Header: React.FC<HeaderProps> = ({
                 FAQ
               </button>
             )}
-            <a href="#contact" onClick={handleContactClick} className="header-link">
+            <button
+              type="button"
+              onClick={handleContactClick}
+              className="header-link"
+            >
               Contact
-            </a>
+            </button>
           </nav>
 
           <div className="header-actions">
@@ -139,7 +147,7 @@ export const Header: React.FC<HeaderProps> = ({
 
         {mobileMenuOpen && (
           <div className="header-mobile-menu" role="dialog" aria-label="Mobile Navigation">
-            <a href="#tools" onClick={handleToolsClick} className="header-mobile-link">
+            <a href="/#tools-section" onClick={handleToolsClick} className="header-mobile-link">
               All PDF Tools
             </a>
             <button

@@ -1,29 +1,10 @@
-import { ProcessedResult, PDFPageInfo, ToolId } from '../../types';
-import { mergePdfFiles } from '../pdf/merge';
-import { splitPdfFile } from '../pdf/split';
-import { organizePdfFile, PageReorderItem } from '../pdf/organize';
-import { rotatePdfFile } from '../pdf/rotate';
-import { convertJpgToPdf, convertPdfToJpg } from '../pdf/convert';
-import { addWatermarkToPdf } from '../pdf/watermark';
-import { addPageNumbersToPdf, PageNumberPosition } from '../pdf/pageNumbers';
-import { protectPdfFile } from '../pdf/protect';
-import { extractTextFromPdf } from '../pdf/textExtraction';
-import { convertPdfToGrayscale } from '../pdf/grayscale';
-import { applyAnnotationsToPdf, AnnotationItem } from '../pdf/annotations';
-import { saveFilledPdfForm } from '../pdf/forms';
-import { flattenPdfDocument } from '../pdf/flatten';
-import { removeBlankPagesFromPdf } from '../pdf/blankPageDetection';
-import { createBookletPdf } from '../pdf/booklet';
-import { deskewPdfDocument } from '../pdf/deskew';
-import { convertPdfToImages } from '../conversion/pdfToImages';
-import { convertHtmlToPdf, HtmlOrientation, HtmlPageSize } from '../conversion/htmlToPdf';
-import { convertWordToPdf } from '../conversion/wordToPdf';
-import { convertExcelToPdf } from '../conversion/excelToPdf';
-import { convertPowerPointToPdf } from '../conversion/powerpointToPdf';
-import { convertPdfToWord } from '../conversion/pdfToWord';
-import { extractTablesFromPdf, exportTablesToSpreadsheet, ExtractedPdfTable } from '../conversion/pdfToExcel';
-import { convertPdfToPptx, PptxAspectRatio, PptxConversionMode } from '../conversion/pdfToPptx';
-import { convertTextOrMarkdownToPdf } from '../conversion/textAndMarkdownToPdf';
+import type { ProcessedResult, PDFPageInfo, ToolId } from '../../types';
+import type { PageReorderItem } from '../pdf/organize';
+import type { PageNumberPosition } from '../pdf/pageNumbers';
+import type { AnnotationItem } from '../pdf/annotations';
+import type { HtmlOrientation, HtmlPageSize } from '../conversion/htmlToPdf';
+import type { ExtractedPdfTable } from '../conversion/pdfToExcel';
+import type { PptxAspectRatio, PptxConversionMode } from '../conversion/pdfToPptx';
 
 export interface ToolWorkspaceOptionsState {
   pages: PDFPageInfo[];
@@ -93,12 +74,13 @@ const singlePdf = (blob: Blob, filename: string): ProcessedResult => ({
 });
 
 /**
- * Tool Handler Registry (Registry Pattern): maps each ToolId to its self-contained runner.
+ * Lazy Tool Handler Registry: dynamically loads only the engine needed for the invoked tool.
  */
 export const TOOL_HANDLERS: Partial<Record<ToolId, ToolHandler>> = {
   merge: async ({ files, baseName, setStatusText, setProgressDetail }) => {
     if (files.length < 2) throw new Error('Please add at least 2 PDF files to merge.');
     setStatusText('Merging PDF documents...');
+    const { mergePdfFiles } = await import('../pdf/merge');
     const blob = await mergePdfFiles(files, {
       onProgress: (cur, tot) => setProgressDetail(`Processing document ${cur} of ${tot}`),
     });
@@ -107,6 +89,7 @@ export const TOOL_HANDLERS: Partial<Record<ToolId, ToolHandler>> = {
 
   split: async ({ primaryFile, baseName, options, setStatusText, setProgressDetail }) => {
     setStatusText('Splitting PDF document...');
+    const { splitPdfFile } = await import('../pdf/split');
     let blob: Blob;
     if (options.splitRange.trim()) {
       blob = await splitPdfFile(primaryFile, {
@@ -126,6 +109,7 @@ export const TOOL_HANDLERS: Partial<Record<ToolId, ToolHandler>> = {
 
   organize: async ({ primaryFile, baseName, options, setStatusText, setProgressDetail }) => {
     setStatusText('Saving organized PDF...');
+    const { organizePdfFile } = await import('../pdf/organize');
     const pages: PageReorderItem[] = options.pages.map((p) => ({
       originalIndex: p.pageNumber - 1,
       rotation: p.rotation,
@@ -139,6 +123,7 @@ export const TOOL_HANDLERS: Partial<Record<ToolId, ToolHandler>> = {
 
   rotate: async ({ primaryFile, baseName, options, setStatusText, setProgressDetail }) => {
     setStatusText('Rotating PDF pages...');
+    const { rotatePdfFile } = await import('../pdf/rotate');
     const blob = await rotatePdfFile(primaryFile, {
       angle: options.globalRotation,
       onProgress: (cur, tot) => setProgressDetail(`Rotating page ${cur} of ${tot}`),
@@ -152,6 +137,7 @@ export const TOOL_HANDLERS: Partial<Record<ToolId, ToolHandler>> = {
     if (keepIndices.length === 0) {
       throw new Error('You cannot remove all pages. Please keep at least one page.');
     }
+    const { splitPdfFile } = await import('../pdf/split');
     const blob = await splitPdfFile(primaryFile, {
       pageIndices: keepIndices,
       onProgress: (cur, tot) => setProgressDetail(`Copying page ${cur} of ${tot}`),
@@ -165,6 +151,7 @@ export const TOOL_HANDLERS: Partial<Record<ToolId, ToolHandler>> = {
     if (extractIndices.length === 0 && !options.splitRange.trim()) {
       throw new Error('Please select at least one page to extract.');
     }
+    const { splitPdfFile } = await import('../pdf/split');
     const blob = await splitPdfFile(primaryFile, {
       pageIndices: extractIndices.length > 0 ? extractIndices : undefined,
       pageRangeString: extractIndices.length === 0 ? options.splitRange : undefined,
@@ -177,6 +164,7 @@ export const TOOL_HANDLERS: Partial<Record<ToolId, ToolHandler>> = {
     setStatusText('Removing blank pages...');
     const pagesToRemove = options.pages.filter((p) => p.selected).map((p) => p.pageNumber);
     if (pagesToRemove.length === 0) throw new Error('No blank pages selected for removal.');
+    const { removeBlankPagesFromPdf } = await import('../pdf/blankPageDetection');
     const blob = await removeBlankPagesFromPdf(primaryFile, pagesToRemove, (cur, tot) => {
       setProgressDetail(`Processing page removal ${cur} of ${tot}`);
     });
@@ -185,6 +173,7 @@ export const TOOL_HANDLERS: Partial<Record<ToolId, ToolHandler>> = {
 
   'booklet-maker': async ({ primaryFile, baseName, options, setStatusText, setProgressDetail }) => {
     setStatusText('Generating booklet imposition...');
+    const { createBookletPdf } = await import('../pdf/booklet');
     const blob = await createBookletPdf(primaryFile, {
       paperSize: options.bookletPaper,
       margin: options.bookletMargin,
@@ -196,6 +185,7 @@ export const TOOL_HANDLERS: Partial<Record<ToolId, ToolHandler>> = {
 
   'jpg-to-pdf': async ({ files, options, setStatusText, setProgressDetail }) => {
     setStatusText('Converting images to PDF...');
+    const { convertJpgToPdf } = await import('../pdf/convert');
     const blob = await convertJpgToPdf(files, {
       orientation: options.jpgOrientation,
       margin: options.jpgMargin,
@@ -208,6 +198,7 @@ export const TOOL_HANDLERS: Partial<Record<ToolId, ToolHandler>> = {
 
   'pdf-to-jpg': async ({ primaryFile, setStatusText, setProgressDetail }) => {
     setStatusText('Rendering PDF pages to JPG...');
+    const { convertPdfToJpg } = await import('../pdf/convert');
     const { blob, filename } = await convertPdfToJpg(primaryFile, (cur, tot) => {
       setProgressDetail(`Rendering page ${cur} of ${tot}`);
     });
@@ -216,6 +207,7 @@ export const TOOL_HANDLERS: Partial<Record<ToolId, ToolHandler>> = {
 
   'pdf-to-png': async ({ primaryFile, options, setStatusText, setProgressDetail }) => {
     setStatusText('Rendering PDF pages to PNG...');
+    const { convertPdfToImages } = await import('../conversion/pdfToImages');
     const selectedPageNums = options.pages.filter((p) => p.selected).map((p) => p.pageNumber);
     const res = await convertPdfToImages(primaryFile, {
       format: 'png',
@@ -233,6 +225,7 @@ export const TOOL_HANDLERS: Partial<Record<ToolId, ToolHandler>> = {
 
   'pdf-to-webp': async ({ primaryFile, options, setStatusText, setProgressDetail }) => {
     setStatusText('Compressing PDF pages to WebP...');
+    const { convertPdfToImages } = await import('../conversion/pdfToImages');
     const selectedPageNums = options.pages.filter((p) => p.selected).map((p) => p.pageNumber);
     const res = await convertPdfToImages(primaryFile, {
       format: 'webp',
@@ -250,6 +243,7 @@ export const TOOL_HANDLERS: Partial<Record<ToolId, ToolHandler>> = {
 
   'html-to-pdf': async ({ baseName, options, setStatusText, setProgressDetail }) => {
     setStatusText('Rendering HTML to PDF...');
+    const { convertHtmlToPdf } = await import('../conversion/htmlToPdf');
     const blob = await convertHtmlToPdf(options.htmlCode, {
       pageSize: options.htmlPageSize,
       orientation: options.htmlOrientation,
@@ -261,6 +255,7 @@ export const TOOL_HANDLERS: Partial<Record<ToolId, ToolHandler>> = {
 
   'word-to-pdf': async ({ primaryFile, baseName, options, setStatusText, setProgressDetail }) => {
     setStatusText('Converting Word document to PDF...');
+    const { convertWordToPdf } = await import('../conversion/wordToPdf');
     const blob = await convertWordToPdf(primaryFile, {
       orientation: options.wordOrientation,
       margin: options.wordMargin,
@@ -271,6 +266,7 @@ export const TOOL_HANDLERS: Partial<Record<ToolId, ToolHandler>> = {
 
   'excel-to-pdf': async ({ primaryFile, baseName, options, setStatusText, setProgressDetail }) => {
     setStatusText('Converting Excel spreadsheet to PDF...');
+    const { convertExcelToPdf } = await import('../conversion/excelToPdf');
     const blob = await convertExcelToPdf(primaryFile, {
       sheetNames: options.selectedSheets.length > 0 ? options.selectedSheets : undefined,
       orientation: options.excelOrientation,
@@ -283,6 +279,7 @@ export const TOOL_HANDLERS: Partial<Record<ToolId, ToolHandler>> = {
 
   'powerpoint-to-pdf': async ({ primaryFile, baseName, options, setStatusText, setProgressDetail }) => {
     setStatusText('Extracting and rendering PowerPoint slides...');
+    const { convertPowerPointToPdf } = await import('../conversion/powerpointToPdf');
     const blob = await convertPowerPointToPdf(primaryFile, {
       slideNumbers: options.selectedPptxSlides.length > 0 ? options.selectedPptxSlides : undefined,
       onProgress: (cur, tot) => setProgressDetail(`Rendering slide ${cur} of ${tot}`),
@@ -292,6 +289,7 @@ export const TOOL_HANDLERS: Partial<Record<ToolId, ToolHandler>> = {
 
   'pdf-to-word': async ({ primaryFile, options, setStatusText, setProgressDetail }) => {
     setStatusText('Reconstructing DOCX document...');
+    const { convertPdfToWord } = await import('../conversion/pdfToWord');
     const selectedPageNums = options.pages.filter((p) => p.selected).map((p) => p.pageNumber);
     const wordRes = await convertPdfToWord(primaryFile, {
       enableOcrFallback: options.pdfToWordOcr,
@@ -304,6 +302,7 @@ export const TOOL_HANDLERS: Partial<Record<ToolId, ToolHandler>> = {
 
   'pdf-to-excel': async ({ primaryFile, baseName, options, setStatusText, setProgressDetail }) => {
     setStatusText(`Generating ${options.excelExportFormat.toUpperCase()} spreadsheet...`);
+    const { extractTablesFromPdf, exportTablesToSpreadsheet } = await import('../conversion/pdfToExcel');
     let tablesToExport = options.extractedTables;
     if (tablesToExport.length === 0) {
       const extRes = await extractTablesFromPdf(primaryFile, {
@@ -319,6 +318,7 @@ export const TOOL_HANDLERS: Partial<Record<ToolId, ToolHandler>> = {
 
   'pdf-to-pptx': async ({ primaryFile, options, setStatusText, setProgressDetail }) => {
     setStatusText('Converting PDF pages to PowerPoint slides...');
+    const { convertPdfToPptx } = await import('../conversion/pdfToPptx');
     const selectedPageNums = options.pages.filter((p) => p.selected).map((p) => p.pageNumber);
     const pptxRes = await convertPdfToPptx(primaryFile, {
       mode: options.pdfToPptxMode,
@@ -331,6 +331,7 @@ export const TOOL_HANDLERS: Partial<Record<ToolId, ToolHandler>> = {
 
   'text-to-pdf': async ({ toolId, baseName, options, setStatusText }) => {
     setStatusText('Generating crisp vector PDF...');
+    const { convertTextOrMarkdownToPdf } = await import('../conversion/textAndMarkdownToPdf');
     const blob = await convertTextOrMarkdownToPdf(options.plainOrMdText, {
       pageSize: options.textPageSize,
       fontSize: options.textFontSize,
@@ -343,6 +344,7 @@ export const TOOL_HANDLERS: Partial<Record<ToolId, ToolHandler>> = {
 
   'pdf-to-text': async ({ primaryFile, baseName, options, setStatusText, setProgressDetail }) => {
     setStatusText('Extracting text content...');
+    const { extractTextFromPdf } = await import('../pdf/textExtraction');
     const selectedPageNums = options.pages.filter((p) => p.selected).map((p) => p.pageNumber);
     const textResult = await extractTextFromPdf(primaryFile, {
       pageNumbers: selectedPageNums.length > 0 ? selectedPageNums : undefined,
@@ -358,6 +360,7 @@ export const TOOL_HANDLERS: Partial<Record<ToolId, ToolHandler>> = {
 
   'grayscale-pdf': async ({ primaryFile, baseName, options, setStatusText, setProgressDetail }) => {
     setStatusText('Converting document to grayscale...');
+    const { convertPdfToGrayscale } = await import('../pdf/grayscale');
     const blob = await convertPdfToGrayscale(primaryFile, {
       mode: options.grayscaleMode,
       onProgress: (cur, tot) => setProgressDetail(`Converting page ${cur} of ${tot} to grayscale`),
@@ -370,6 +373,7 @@ export const TOOL_HANDLERS: Partial<Record<ToolId, ToolHandler>> = {
       throw new Error('Please add at least one annotation or drawing to the document.');
     }
     setStatusText('Applying annotations to PDF...');
+    const { applyAnnotationsToPdf } = await import('../pdf/annotations');
     const blob = await applyAnnotationsToPdf(primaryFile, options.annotations, (cur, tot) => {
       setProgressDetail(`Saving annotations on page ${cur} of ${tot}`);
     });
@@ -378,6 +382,7 @@ export const TOOL_HANDLERS: Partial<Record<ToolId, ToolHandler>> = {
 
   'fill-forms': async ({ primaryFile, baseName, options, setStatusText }) => {
     setStatusText('Saving filled form values...');
+    const { saveFilledPdfForm } = await import('../pdf/forms');
     const blob = await saveFilledPdfForm(primaryFile, options.formFieldValues, {
       flatten: options.flattenOnSave,
     });
@@ -386,12 +391,14 @@ export const TOOL_HANDLERS: Partial<Record<ToolId, ToolHandler>> = {
 
   'flatten-pdf': async ({ primaryFile, baseName, setStatusText }) => {
     setStatusText('Flattening PDF form fields and annotations...');
+    const { flattenPdfDocument } = await import('../pdf/flatten');
     const blob = await flattenPdfDocument(primaryFile);
     return singlePdf(blob, `${baseName}_flattened.pdf`);
   },
 
   'deskew-pdf': async ({ primaryFile, baseName, options, setStatusText, setProgressDetail }) => {
     setStatusText('Deskewing pages...');
+    const { deskewPdfDocument } = await import('../pdf/deskew');
     const blob = await deskewPdfDocument(primaryFile, {
       manualAngle: options.deskewManualAngle,
       onProgress: (cur, tot) => setProgressDetail(`Deskewing page ${cur} of ${tot}`),
@@ -402,6 +409,7 @@ export const TOOL_HANDLERS: Partial<Record<ToolId, ToolHandler>> = {
   watermark: async ({ primaryFile, baseName, options, setStatusText, setProgressDetail }) => {
     if (!options.watermarkText.trim()) throw new Error('Please enter watermark text.');
     setStatusText('Applying watermark...');
+    const { addWatermarkToPdf } = await import('../pdf/watermark');
     const blob = await addWatermarkToPdf(primaryFile, {
       text: options.watermarkText,
       fontSize: options.watermarkSize,
@@ -415,6 +423,7 @@ export const TOOL_HANDLERS: Partial<Record<ToolId, ToolHandler>> = {
 
   'page-numbers': async ({ primaryFile, baseName, options, setStatusText, setProgressDetail }) => {
     setStatusText('Inserting page numbers...');
+    const { addPageNumbersToPdf } = await import('../pdf/pageNumbers');
     const blob = await addPageNumbersToPdf(primaryFile, {
       position: options.pageNumberPosition,
       format: options.pageNumberFormat,
@@ -432,6 +441,7 @@ export const TOOL_HANDLERS: Partial<Record<ToolId, ToolHandler>> = {
       throw new Error('Password must be at least 4 characters.');
     }
     setStatusText('Encrypting PDF document...');
+    const { protectPdfFile } = await import('../pdf/protect');
     const blob = await protectPdfFile(primaryFile, {
       password: options.protectPassword,
       onProgress: (cur, tot) => setProgressDetail(`Encrypting block ${cur} of ${tot}`),

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import * as pdfjsLib from 'pdfjs-dist';
+import type * as pdfjsLib from 'pdfjs-dist';
 import {
   ArrowLeft,
   ArrowUp,
@@ -26,15 +26,18 @@ import {
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react';
-import * as XLSX from 'xlsx';
-import { ToolDefinition, ProcessingState, ProcessedResult, PDFPageInfo } from '../../types';
+import type * as XLSX from 'xlsx';
+import { ToolDefinition, ToolId, ProcessingState, ProcessedResult, PDFPageInfo } from '../../types';
 import { FileUpload } from '../../components/FileUpload/FileUpload';
 import { PDFPageThumbnail } from '../../components/PDFPreview/PDFPageThumbnail';
+import { ToolSeoSection } from '../../components/SEO/ToolSeoSection';
+import { TOOL_SEO } from '../../config/seo';
 import { ProcessingView } from './ProcessingView';
 import { CompletedView } from './CompletedView';
 import { Button } from '../../components/common/Button/Button';
 import { formatBytes, isValidFileType } from '../../utils/file';
 import { revokeObjectUrls } from '../../utils/disposableScope';
+import { sanitizeHtmlStrict } from '../../utils/fileSecurity';
 import {
   saveSessionState,
   loadSessionState,
@@ -46,17 +49,15 @@ import {
 import { loadPdfDocument, renderPageToCanvas } from '../../services/pdf/render';
 import { TOOL_HANDLERS } from '../../services/tools/toolRegistry';
 
-// Metadata / preview helpers still consumed directly inside ToolWorkspace UI
-import { PageNumberPosition } from '../../services/pdf/pageNumbers';
-import { HtmlPageSize, HtmlOrientation, sanitizeHtml } from '../../services/conversion/htmlToPdf';
-import { renderDocxPreview } from '../../services/conversion/wordToPdf';
-import { parseExcelWorkbook, getSheetHtmlTable } from '../../services/conversion/excelToPdf';
-import { inspectPptx, PptxInspectionResult } from '../../services/conversion/powerpointToPdf';
-import { extractTablesFromPdf, ExtractedPdfTable } from '../../services/conversion/pdfToExcel';
-import { PptxAspectRatio, PptxConversionMode } from '../../services/conversion/pdfToPptx';
-import { AnnotationItem, AnnotationType } from '../../services/pdf/annotations';
-import { inspectPdfForm, DetectedFormField } from '../../services/pdf/forms';
-import { analyzePdfBlankPages, PageBlankAnalysis } from '../../services/pdf/blankPageDetection';
+// Type-only metadata imports; heavy conversion engines load dynamically per tool
+import type { PageNumberPosition } from '../../services/pdf/pageNumbers';
+import type { HtmlPageSize, HtmlOrientation } from '../../services/conversion/htmlToPdf';
+import type { PptxInspectionResult } from '../../services/conversion/powerpointToPdf';
+import type { ExtractedPdfTable } from '../../services/conversion/pdfToExcel';
+import type { PptxAspectRatio, PptxConversionMode } from '../../services/conversion/pdfToPptx';
+import type { AnnotationItem, AnnotationType } from '../../services/pdf/annotations';
+import type { DetectedFormField } from '../../services/pdf/forms';
+import type { PageBlankAnalysis } from '../../services/pdf/blankPageDetection';
 import { calculateBookletLayout } from '../../services/pdf/booklet';
 import { detectCanvasSkewAngle } from '../../services/pdf/deskew';
 
@@ -65,6 +66,7 @@ import './ToolWorkspace.css';
 interface ToolWorkspaceProps {
   tool: ToolDefinition;
   onBack: () => void;
+  onSelectTool?: (toolId: ToolId) => void;
 }
 
 const DEFAULT_SAMPLE_HTML = `<div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; padding: 12px;">
@@ -148,7 +150,11 @@ interface ToolSessionSnapshot {
   annotationTextNote?: string;
 }
 
-export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({ tool, onBack }) => {
+export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({
+  tool,
+  onBack,
+  onSelectTool,
+}) => {
   const sessionKey = `tool_${tool.id}_state`;
   const workspaceFilesKey = `tool_${tool.id}`;
   const initialSnapshotRef = useRef<ToolSessionSnapshot | null>(
@@ -344,6 +350,9 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({ tool, onBack }) =>
   const addMoreInputRef = useRef<HTMLInputElement>(null);
   const interactiveCanvasRef = useRef<HTMLCanvasElement>(null);
   const hasHydratedWorkspaceRef = useRef(false);
+  const excelTableHtmlFnRef = useRef<
+    ((wb: XLSX.WorkBook, sheetName: string, fitToWidth: boolean) => string) | null
+  >(null);
 
   // Restore saved files from IndexedDB on mount
   useEffect(() => {
@@ -538,6 +547,7 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({ tool, onBack }) =>
 
       // Tool-specific automatic analyses
       if (tool.id === 'remove-blank-pages') {
+        const { analyzePdfBlankPages } = await import('../../services/pdf/blankPageDetection');
         const analysis = await analyzePdfBlankPages(file, { thresholdPercentage: blankSensitivity });
         setBlankAnalysis(analysis);
         // Pre-select detected blank pages for removal
@@ -548,6 +558,7 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({ tool, onBack }) =>
         }));
         setPages(canReuseSavedPages ? resolvedSavedPages : initialPages);
       } else if (tool.id === 'fill-forms') {
+        const { inspectPdfForm } = await import('../../services/pdf/forms');
         const formInfo = await inspectPdfForm(file);
         setDetectedFormFields(formInfo.fields);
         setIsXfaForm(formInfo.isXfa);
@@ -572,6 +583,7 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({ tool, onBack }) =>
         setPages(canReuseSavedPages ? resolvedSavedPages : initialPages);
         setIsExtractingTables(true);
         try {
+          const { extractTablesFromPdf } = await import('../../services/conversion/pdfToExcel');
           const tableRes = await extractTablesFromPdf(file, {
             enableOcrFallback: ocrSearchablePdf,
             ocrLanguage: ocrLanguage,
@@ -630,6 +642,7 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({ tool, onBack }) =>
         setTimeout(async () => {
           if (wordPreviewRef.current) {
             try {
+              const { renderDocxPreview } = await import('../../services/conversion/wordToPdf');
               await renderDocxPreview(single, wordPreviewRef.current);
             } catch (err) {
               console.warn('Word preview render warning:', err);
@@ -640,6 +653,8 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({ tool, onBack }) =>
       // Excel (.xlsx, .xls, .csv)
       else if (lowerName.endsWith('.xlsx') || lowerName.endsWith('.xls') || lowerName.endsWith('.csv')) {
         try {
+          const { parseExcelWorkbook, getSheetHtmlTable } = await import('../../services/conversion/excelToPdf');
+          excelTableHtmlFnRef.current = getSheetHtmlTable;
           const info = await parseExcelWorkbook(single);
           setExcelWorkbook(info.workbook);
           setExcelSheetNames(info.sheetNames);
@@ -668,6 +683,7 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({ tool, onBack }) =>
       // PowerPoint (.pptx)
       else if (lowerName.endsWith('.pptx')) {
         try {
+          const { inspectPptx } = await import('../../services/conversion/powerpointToPdf');
           const info = await inspectPptx(single);
           setPptxInspection(info);
           const savedSlides = initialSnapshotRef.current?.selectedPptxSlides;
@@ -1068,7 +1084,7 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({ tool, onBack }) =>
             <span>Back to PDF Tools</span>
           </button>
           <div className="workspace-title-row">
-            <h1 className="workspace-title">{tool.name}</h1>
+            <h1 className="workspace-title">{TOOL_SEO[tool.id]?.h1 || tool.name}</h1>
           </div>
           <p className="workspace-desc">{tool.description}</p>
         </div>
@@ -1728,7 +1744,7 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({ tool, onBack }) =>
                     ) : (
                       <div
                         className="doc-preview-box"
-                        dangerouslySetInnerHTML={{ __html: sanitizeHtml(htmlCode) }}
+                        dangerouslySetInnerHTML={{ __html: sanitizeHtmlStrict(htmlCode) }}
                       />
                     )}
 
@@ -1838,11 +1854,13 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({ tool, onBack }) =>
                       <div
                         className="doc-preview-box"
                         dangerouslySetInnerHTML={{
-                          __html: getSheetHtmlTable(
-                            excelWorkbook,
-                            activePreviewSheet || excelSheetNames[0] || '',
-                            excelFitToWidth
-                          ),
+                          __html: excelTableHtmlFnRef.current
+                            ? excelTableHtmlFnRef.current(
+                                excelWorkbook,
+                                activePreviewSheet || excelSheetNames[0] || '',
+                                excelFitToWidth
+                              )
+                            : '',
                         }}
                       />
                     </div>
@@ -2903,6 +2921,9 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({ tool, onBack }) =>
           )}
         </div>
       </div>
+      {processingState === 'idle' && onSelectTool && (
+        <ToolSeoSection toolId={tool.id} onSelectTool={onSelectTool} />
+      )}
     </div>
   );
 };

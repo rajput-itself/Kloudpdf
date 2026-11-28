@@ -7,18 +7,18 @@
  * - Cleans outdated version caches cleanly on activation.
  */
 
-const CACHE_VERSION = 'kloudpdf-shell-v5';
+const CACHE_VERSION = 'kloudpdf-shell-v6';
 const SHELL_ASSETS = [
-  './',
-  './index.html',
-  './manifest.webmanifest',
-  './kloudpdf-logo.png',
-  './kloudpdf-logo-dark.png',
-  './favicon.png',
-  './favicon.svg',
-  './icon-192.png',
-  './icon-512.png',
-  './pdf.worker.min.js',
+  '/',
+  '/index.html',
+  '/manifest.webmanifest',
+  '/kloudpdf-logo.png',
+  '/kloudpdf-logo-dark.png',
+  '/favicon.png',
+  '/favicon.svg',
+  '/icon-192.png',
+  '/icon-512.png',
+  '/pdf.worker.min.js',
 ];
 
 self.addEventListener('install', (event) => {
@@ -55,18 +55,18 @@ self.addEventListener('fetch', (event) => {
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
   if (url.origin !== self.location.origin) return;
 
-  // Navigation requests: Network-first with offline app shell fallback
+  // Navigation requests: Network-first with per-route cache & offline app shell fallback
   if (req.mode === 'navigate') {
     event.respondWith(
       fetch(req)
         .then((response) => {
-          if (response && response.ok) {
+          if (response && response.ok && response.status === 200) {
             const clone = response.clone();
-            caches.open(CACHE_VERSION).then((cache) => cache.put('./index.html', clone));
+            caches.open(CACHE_VERSION).then((cache) => cache.put(req, clone));
           }
           return response;
         })
-        .catch(() => caches.match('./index.html'))
+        .catch(() => caches.match(req).then((hit) => hit || caches.match('/index.html')))
     );
     return;
   }

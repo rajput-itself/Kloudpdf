@@ -17,6 +17,10 @@ import {
   saveRouteScroll,
   loadRouteScroll,
 } from '../utils/sessionState';
+import { resolveAppRoute } from '../utils/routing';
+import { buildHomeJsonLd, buildToolJsonLd, buildCorporateJsonLd } from '../utils/structuredData';
+import { TOOLS } from '../config/tools';
+import { TOOL_SEO } from '../config/seo';
 import { EditorObject } from '../types/editor';
 
 describe('Architecture Patterns & Security Hardening', () => {
@@ -210,5 +214,57 @@ describe('Architecture Patterns & Security Hardening', () => {
         (globalThis as any).window = prevWindow;
       }
     }
+  });
+
+  test('Routing resolves clean URLs, legacy hashes, aliases, corporate pages, and 404s', () => {
+    assert.deepStrictEqual(resolveAppRoute('/', ''), { kind: 'home', canonicalPath: '/' });
+    assert.deepStrictEqual(resolveAppRoute('/merge/', ''), {
+      kind: 'tool',
+      toolId: 'merge',
+      canonicalPath: '/merge/',
+      redirectTo: undefined,
+    });
+    assert.deepStrictEqual(resolveAppRoute('/merge', ''), {
+      kind: 'tool',
+      toolId: 'merge',
+      canonicalPath: '/merge/',
+      redirectTo: '/merge/',
+    });
+    assert.deepStrictEqual(resolveAppRoute('/', '#/edit'), {
+      kind: 'tool',
+      toolId: 'edit-pdf',
+      canonicalPath: '/edit-pdf/',
+      redirectTo: '/edit-pdf/',
+    });
+    assert.deepStrictEqual(resolveAppRoute('/about/', ''), {
+      kind: 'corporate',
+      corporateId: 'about',
+      canonicalPath: '/about/',
+      redirectTo: undefined,
+    });
+    assert.deepStrictEqual(resolveAppRoute('/does-not-exist/', ''), {
+      kind: 'not-found',
+      canonicalPath: null,
+    });
+  });
+
+  test('SEO config covers all 36 tools and JSON-LD builders emit valid Aaprin/KloudPDF graph', () => {
+    assert.strictEqual(TOOLS.length, 36);
+    for (const tool of TOOLS) {
+      assert.ok(TOOL_SEO[tool.id], `Missing TOOL_SEO entry for ${tool.id}`);
+      assert.strictEqual(TOOL_SEO[tool.id].path, `/${tool.id}/`);
+    }
+
+    const homeLd = buildHomeJsonLd() as { '@graph': Array<Record<string, unknown>> };
+    assert.ok(homeLd['@graph'].some((n) => n['@type'] === 'Organization'));
+    assert.ok(homeLd['@graph'].some((n) => n['@type'] === 'WebSite'));
+
+    const mergeLd = buildToolJsonLd('merge') as { '@graph': Array<Record<string, unknown>> };
+    assert.ok(mergeLd['@graph'].some((n) => n['@type'] === 'BreadcrumbList'));
+    assert.ok(mergeLd['@graph'].some((n) => n['@type'] === 'Article'));
+    assert.ok(mergeLd['@graph'].some((n) => n['@type'] === 'FAQPage'));
+
+    const aboutLd = buildCorporateJsonLd('about') as { '@graph': Array<Record<string, unknown>> };
+    assert.ok(aboutLd['@graph'].some((n) => n['@type'] === 'AboutPage'));
   });
 });
