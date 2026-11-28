@@ -2,7 +2,15 @@ import { test, expect } from '@playwright/test';
 
 test.describe('Responsive Layout, Visual Regression & Core Web Vitals', () => {
   test('Zero horizontal overflow across homepage and tool workspaces', async ({ page }) => {
-    const routes = ['/', '/#/compress-pdf', '/#/batch-pdf', '/#/rotate'];
+    const routes = [
+      '/',
+      '/#/compress-pdf',
+      '/#/batch-pdf',
+      '/#/ocr-pdf',
+      '/#/redact-pdf',
+      '/#/edit-pdf',
+      '/#/rotate',
+    ];
     for (const route of routes) {
       await page.goto(route);
       await page.waitForLoadState('networkidle');

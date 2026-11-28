@@ -106,6 +106,18 @@
   margin: 0;
 }
 
+.modal-body a {
+  color: var(--color-text-main);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  text-decoration-color: var(--color-border-hover);
+  transition: text-decoration-color var(--transition-fast);
+}
+
+.modal-body a:hover {
+  text-decoration-color: var(--color-text-main);
+}
+
 .modal-body ul {
   padding-left: var(--space-4);
   display: flex;

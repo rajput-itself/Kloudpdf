@@ -10,6 +10,13 @@ import { ResourceScope } from '../utils/disposableScope';
 import { runBoundedPool } from '../utils/taskPool';
 import { createDeltaCommand, applyDeltaCommand, EditorDocumentState } from '../utils/historyStack';
 import { TOOL_HANDLERS } from '../services/tools/toolRegistry';
+import {
+  saveSessionState,
+  loadSessionState,
+  clearSessionState,
+  saveRouteScroll,
+  loadRouteScroll,
+} from '../utils/sessionState';
 import { EditorObject } from '../types/editor';
 
 describe('Architecture Patterns & Security Hardening', () => {
@@ -158,5 +165,50 @@ describe('Architecture Patterns & Security Hardening', () => {
     assert.ok(TOOL_HANDLERS['word-to-pdf']);
     assert.strictEqual(TOOL_HANDLERS['ocr-pdf'], undefined);
     assert.strictEqual(TOOL_HANDLERS['redact-pdf'], undefined);
+  });
+
+  test('SessionState persists options and sanitizes route scroll coordinates', () => {
+    const store = new Map<string, string>();
+    const prevWindow = (globalThis as any).window;
+    (globalThis as any).window = {
+      sessionStorage: {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => {
+          store.set(k, String(v));
+        },
+        removeItem: (k: string) => {
+          store.delete(k);
+        },
+      },
+    };
+
+    try {
+      saveSessionState('watermark_opt', { text: 'DRAFT', opacity: 0.4 });
+      assert.deepStrictEqual(loadSessionState('watermark_opt', { text: '', opacity: 1 }), {
+        text: 'DRAFT',
+        opacity: 0.4,
+      });
+
+      clearSessionState('watermark_opt');
+      assert.deepStrictEqual(loadSessionState('watermark_opt', { text: 'DEFAULT', opacity: 1 }), {
+        text: 'DEFAULT',
+        opacity: 1,
+      });
+
+      saveRouteScroll('home', 642.7);
+      assert.strictEqual(loadRouteScroll('home'), 643);
+
+      saveRouteScroll('rotate', -120);
+      assert.strictEqual(loadRouteScroll('rotate'), 0);
+
+      saveSessionState('scroll:broken', 'not-a-number');
+      assert.strictEqual(loadRouteScroll('broken'), 0);
+    } finally {
+      if (prevWindow === undefined) {
+        delete (globalThis as any).window;
+      } else {
+        (globalThis as any).window = prevWindow;
+      }
+    }
   });
 });

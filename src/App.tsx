@@ -1,4 +1,4 @@
-import { useState, useEffect, lazy, Suspense } from 'react';
+import { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { Header } from './components/Header/Header';
 import { Footer } from './components/Footer/Footer';
 import { HomePage } from './pages/Home/HomePage';
@@ -6,6 +6,13 @@ import { Modal } from './components/common/Modal/Modal';
 import { TOOLS } from './config/tools';
 import { ToolId } from './types';
 import { Loader2 } from 'lucide-react';
+import {
+  loadRouteScroll,
+  loadSessionState,
+  restoreWindowScroll,
+  saveRouteScroll,
+  saveSessionState,
+} from './utils/sessionState';
 
 const ToolWorkspace = lazy(() =>
   import('./pages/tools/ToolWorkspace').then((module) => ({
@@ -72,7 +79,52 @@ export default function App() {
   const [swUpdateReg, setSwUpdateReg] = useState<ServiceWorkerRegistration | null>(null);
 
   const [editorInitialFile, setEditorInitialFile] = useState<File | null>(null);
-  const [modalType, setModalType] = useState<'about' | 'contact' | 'privacy' | 'terms' | 'faq' | null>(null);
+  const [modalType, setModalType] = useState<'about' | 'contact' | 'privacy' | 'terms' | 'faq' | null>(() =>
+    loadSessionState('active_modal', null)
+  );
+  const isExplicitNavRef = useRef(false);
+
+  // Sync active modal to sessionStorage
+  useEffect(() => {
+    saveSessionState('active_modal', modalType);
+  }, [modalType]);
+
+  // Preserve & restore scroll position per route across page refreshes
+  useEffect(() => {
+    if ('scrollRestoration' in window.history) {
+      window.history.scrollRestoration = 'manual';
+    }
+    const routeKey = currentToolId || 'home';
+    let cancelRestore = () => {};
+
+    if (!isExplicitNavRef.current) {
+      const savedY = loadRouteScroll(routeKey);
+      if (savedY > 0) {
+        cancelRestore = restoreWindowScroll(savedY);
+      }
+    }
+    isExplicitNavRef.current = false;
+
+    let scrollTimer: number | undefined;
+    const persistScroll = () => {
+      saveRouteScroll(routeKey, window.scrollY);
+    };
+    const onScroll = () => {
+      if (scrollTimer !== undefined) window.clearTimeout(scrollTimer);
+      scrollTimer = window.setTimeout(persistScroll, 100);
+    };
+
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('pagehide', persistScroll);
+    window.addEventListener('beforeunload', persistScroll);
+    return () => {
+      cancelRestore();
+      if (scrollTimer !== undefined) window.clearTimeout(scrollTimer);
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('pagehide', persistScroll);
+      window.removeEventListener('beforeunload', persistScroll);
+    };
+  }, [currentToolId]);
 
   // Sync theme attribute on documentElement
   useEffect(() => {
@@ -117,21 +169,44 @@ export default function App() {
     if (isInvalidRoute) {
       document.title = 'Page Not Found — KloudPDF';
     } else if (selectedTool) {
-      document.title = `${selectedTool.name} — KloudPDF`;
+      const toolTitle = `${selectedTool.name} — KloudPDF`;
+      const toolDesc = `${selectedTool.description} Runs 100% locally in your browser.`;
+      const toolUrl = `https://kloudpdf.com/#/${selectedTool.id}`;
+      document.title = toolTitle;
       const metaDesc = document.querySelector('meta[name="description"]');
-      if (metaDesc) metaDesc.setAttribute('content', `${selectedTool.description} Runs 100% locally in your browser.`);
+      if (metaDesc) metaDesc.setAttribute('content', toolDesc);
       const canonical = document.querySelector('link[rel="canonical"]');
-      if (canonical) canonical.setAttribute('href', `https://kloudpdf.com/#/${selectedTool.id}`);
+      if (canonical) canonical.setAttribute('href', toolUrl);
+      const ogTitle = document.querySelector('meta[property="og:title"]');
+      if (ogTitle) ogTitle.setAttribute('content', toolTitle);
+      const ogDesc = document.querySelector('meta[property="og:description"]');
+      if (ogDesc) ogDesc.setAttribute('content', toolDesc);
+      const ogUrl = document.querySelector('meta[property="og:url"]');
+      if (ogUrl) ogUrl.setAttribute('content', toolUrl);
     } else {
       document.title = baseTitle;
       const metaDesc = document.querySelector('meta[name="description"]');
       if (metaDesc) metaDesc.setAttribute('content', defaultDesc);
       const canonical = document.querySelector('link[rel="canonical"]');
       if (canonical) canonical.setAttribute('href', 'https://kloudpdf.com/');
+      const ogTitle = document.querySelector('meta[property="og:title"]');
+      if (ogTitle) ogTitle.setAttribute('content', 'KloudPDF — Privacy-First Browser PDF Platform');
+      const ogDesc = document.querySelector('meta[property="og:description"]');
+      if (ogDesc) {
+        ogDesc.setAttribute(
+          'content',
+          'Edit, compress, convert, OCR, redact, and batch process PDFs directly inside your browser without uploading files to any server.'
+        );
+      }
+      const ogUrl = document.querySelector('meta[property="og:url"]');
+      if (ogUrl) ogUrl.setAttribute('content', 'https://kloudpdf.com/');
     }
   }, [selectedTool, isInvalidRoute]);
 
   const handleSelectTool = (toolId: ToolId) => {
+    saveRouteScroll(currentToolId || 'home', window.scrollY);
+    isExplicitNavRef.current = true;
+    saveRouteScroll(toolId, 0);
     window.location.hash = `#/${toolId}`;
     setCurrentToolId(toolId);
     setIsInvalidRoute(false);
@@ -139,6 +214,9 @@ export default function App() {
   };
 
   const handleNavigateHome = () => {
+    saveRouteScroll(currentToolId || 'home', window.scrollY);
+    isExplicitNavRef.current = true;
+    saveRouteScroll('home', 0);
     window.location.hash = '';
     setCurrentToolId(null);
     setIsInvalidRoute(false);
@@ -329,9 +407,22 @@ export default function App() {
       >
         <h4>PDF tools. Made simple.</h4>
         <p>
-          KloudPDF is an engineering-first, browser-based PDF utility platform. We believe
+          KloudPDF (
+          <a href="https://kloudpdf.com" target="_blank" rel="noopener noreferrer">
+            kloudpdf.com
+          </a>
+          ) is an engineering-first, browser-based PDF utility platform. We believe
           everyday document tasks—merging, splitting, rotating, converting, and protecting files—should
           be fast, private, and effortless.
+        </p>
+        <h4>Developer &amp; Parent Company</h4>
+        <p>
+          KloudPDF is developed and maintained by{' '}
+          <a href="https://aaprin.com" target="_blank" rel="noopener noreferrer">
+            Aaprin Technologies and Solution LLP
+          </a>{' '}
+          (Aaprin) as a focused, independent client-side software product. Every tool runs locally in your
+          browser without server uploads.
         </p>
         <h4>Core Guarantees</h4>
         <ul>
@@ -349,14 +440,27 @@ export default function App() {
         title="Contact & Feedback"
       >
         <p>
-          Have questions, bug reports, or suggestions for new client-side PDF capabilities? We’d love to hear from you.
+          Have questions, bug reports, or suggestions for new client-side PDF capabilities? KloudPDF (
+          <a href="https://kloudpdf.com" target="_blank" rel="noopener noreferrer">
+            kloudpdf.com
+          </a>
+          ) is developed and operated by{' '}
+          <a href="https://aaprin.com" target="_blank" rel="noopener noreferrer">
+            Aaprin Technologies and Solution LLP
+          </a>
+          .
         </p>
         <p>
+          <strong>Parent Company:</strong> Aaprin Technologies and Solution LLP (
+          <a href="https://aaprin.com" target="_blank" rel="noopener noreferrer">
+            aaprin.com
+          </a>
+          )<br />
           <strong>Email:</strong> support@kloudpdf.internal<br />
           <strong>GitHub:</strong> github.com/KloudPDF
         </p>
         <p className="text-secondary" style={{ fontSize: '0.85rem' }}>
-          Note: Since KloudPDF is entirely client-side, we never have access to your uploaded files or documents.
+          Note: Since KloudPDF is entirely client-side, neither KloudPDF nor Aaprin Technologies and Solution LLP ever receives or has access to your uploaded files or documents.
         </p>
       </Modal>
 
@@ -368,13 +472,21 @@ export default function App() {
       >
         <h4>Privacy by Design</h4>
         <p>
-          KloudPDF is architected from the ground up to respect user privacy:
+          KloudPDF (
+          <a href="https://kloudpdf.com" target="_blank" rel="noopener noreferrer">
+            kloudpdf.com
+          </a>
+          ) is operated by{' '}
+          <a href="https://aaprin.com" target="_blank" rel="noopener noreferrer">
+            Aaprin Technologies and Solution LLP
+          </a>{' '}
+          and is architected from the ground up to respect user privacy:
         </p>
         <ul>
-          <li><strong>No Document Storage or Uploads:</strong> Files processed through KloudPDF stay strictly in temporary browser memory and are never uploaded to external servers.</li>
-          <li><strong>Non-Sensitive Local Preferences:</strong> Non-sensitive UI theme choices and custom batch preset settings (passwords stripped) are saved in browser localStorage.</li>
+          <li><strong>No Document Storage or Uploads:</strong> Files processed through KloudPDF stay strictly in temporary browser memory and are never uploaded to servers operated by Aaprin Technologies and Solution LLP or any external party.</li>
+          <li><strong>Non-Sensitive Local Preferences:</strong> Non-sensitive UI theme choices, custom batch preset settings (passwords stripped), and temporary workspace session state stay locally in browser storage (`localStorage`, `sessionStorage`, and `IndexedDB`) on your device.</li>
           <li><strong>External Static Assets:</strong> Optional OCR language packs (Tesseract traineddata) and PDF CMap/font assets may be fetched from public CDNs when requested; no document bytes are ever sent.</li>
-          <li><strong>Immediate Disposal:</strong> Once you complete an operation or close the tab, temporary Blob URLs and memory buffers are released.</li>
+          <li><strong>Immediate Disposal:</strong> Once you reset a workspace or clear your browser session, temporary local state, Blob URLs, and memory buffers are released.</li>
         </ul>
       </Modal>
 
@@ -386,12 +498,20 @@ export default function App() {
       >
         <h4>Usage Terms</h4>
         <p>
-          KloudPDF is provided as a client-side document utility for personal and professional use.
+          KloudPDF (
+          <a href="https://kloudpdf.com" target="_blank" rel="noopener noreferrer">
+            kloudpdf.com
+          </a>
+          ) is provided by{' '}
+          <a href="https://aaprin.com" target="_blank" rel="noopener noreferrer">
+            Aaprin Technologies and Solution LLP
+          </a>{' '}
+          as a client-side document utility for personal and professional use.
           Because all processing occurs directly in your browser, you retain complete ownership and responsibility
           over all files and content manipulated with the tool.
         </p>
         <p>
-          The service is provided &quot;as is&quot;, without warranty of any kind, express or implied. Please review legal and privacy notices independently for regulated compliance workflows.
+          The service is provided &quot;as is&quot;, without warranty of any kind by Aaprin Technologies and Solution LLP, express or implied. Please review legal and privacy notices independently for regulated compliance workflows.
         </p>
       </Modal>
 

@@ -52,6 +52,17 @@ export const Footer: React.FC<FooterProps> = ({
             <p className="footer-brand-privacy-note">
               Client-side PDF processing. Your documents never leave your browser.
             </p>
+            <p className="footer-parent-attribution">
+              A product by{' '}
+              <a
+                href="https://aaprin.com"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="footer-parent-link"
+              >
+                Aaprin
+              </a>
+            </p>
           </div>
 
           <div className="footer-links-group">
@@ -132,7 +143,7 @@ export const Footer: React.FC<FooterProps> = ({
 
         <div className="footer-bottom">
           <p className="footer-copyright">
-            &copy; {currentYear} KloudPDF. All rights reserved. Built with privacy in mind.
+            &copy; {currentYear} Aaprin Technologies and Solution LLP. All rights reserved. KloudPDF &mdash; Built with privacy in mind.
           </p>
           <p className="footer-tech-note">
             100% Client-Side Processing

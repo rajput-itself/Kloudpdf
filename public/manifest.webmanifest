@@ -1,12 +1,12 @@
 {
   "name": "KloudPDF — Privacy-First PDF Platform",
   "short_name": "KloudPDF",
-  "description": "Fast, private, browser-based PDF tools: edit, compress, merge, split, OCR, redact, convert, and batch process locally on your device.",
+  "description": "Fast, private, browser-based PDF tools by Aaprin Technologies and Solution LLP: edit, compress, merge, split, OCR, redact, convert, and batch process locally on your device.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "background_color": "#ffffff",
-  "theme_color": "#1a73e8",
+  "theme_color": "#0066ff",
   "orientation": "any",
   "icons": [
     {

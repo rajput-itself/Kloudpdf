@@ -204,4 +204,56 @@ test.describe('KloudPDF End-to-End Functional & Security Tests', () => {
 
     await expect(page.getByRole('alert')).toContainText(/valid PDF header/i);
   });
+
+  test('Session persistence: Homepage scroll position and search query survive page reload', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('.tool-card').first()).toBeVisible();
+
+    await page.evaluate(() => window.scrollTo(0, 620));
+    await page.waitForTimeout(200);
+
+    await page.reload({ waitUntil: 'networkidle' });
+    await expect(page.locator('.tool-card').first()).toBeVisible();
+
+    await expect
+      .poll(async () => page.evaluate(() => window.scrollY), { timeout: 5_000 })
+      .toBeGreaterThanOrEqual(450);
+
+    const searchInput = page.locator('input[placeholder*="Search"]').first();
+    await searchInput.fill('watermark');
+    const matchCount = await page.locator('.tool-card').count();
+    expect(matchCount).toBeGreaterThanOrEqual(1);
+    expect(matchCount).toBeLessThan(10);
+
+    await page.reload({ waitUntil: 'networkidle' });
+    await expect(page.locator('input[placeholder*="Search"]').first()).toHaveValue('watermark');
+    await expect(page.locator('.tool-card')).toHaveCount(matchCount);
+  });
+
+  test('Session persistence: Tool workspace uploaded file and options survive reload and clear on reset', async ({ page }) => {
+    const pdf = await createSyntheticPdf(2, 'SessionPersist');
+    await page.goto('/#/watermark');
+
+    await page.locator('input[type="file"]').setInputFiles({
+      name: 'persisted.pdf',
+      mimeType: 'application/pdf',
+      buffer: pdf,
+    });
+
+    const watermarkInput = page.locator('input.form-input').first();
+    await expect(watermarkInput).toHaveValue('CONFIDENTIAL');
+    await watermarkInput.fill('INTERNAL-REVIEW');
+    await page.waitForTimeout(150);
+
+    await page.reload({ waitUntil: 'networkidle' });
+
+    await expect(page.locator('input.form-input').first()).toHaveValue('INTERNAL-REVIEW', { timeout: 10_000 });
+
+    await page.getByRole('button', { name: /Cancel & Choose Other File/i }).click();
+    await expect(page.locator('input[type="file"]')).toBeAttached();
+
+    await page.reload({ waitUntil: 'networkidle' });
+    await expect(page.locator('input.form-input')).toHaveCount(0);
+    await expect(page.locator('input[type="file"]')).toBeAttached();
+  });
 });

@@ -21,6 +21,13 @@ import { FileUpload } from '../FileUpload/FileUpload';
 import { formatBytes, downloadBlob } from '../../utils/file';
 import { loadPdfDocument, renderPageToCanvas } from '../../services/pdf/render';
 import {
+  saveSessionState,
+  loadSessionState,
+  saveWorkspaceFiles,
+  loadWorkspaceFiles,
+  clearWorkspaceFiles,
+} from '../../utils/sessionState';
+import {
   compressPdfDocument,
   CompressionLevel,
   CustomCompressionSettings,
@@ -40,25 +47,71 @@ export const CompressWorkspace: React.FC<CompressWorkspaceProps> = ({
   initialFile,
 }) => {
   const [file, setFile] = useState<File | null>(initialFile || null);
-  const [level, setLevel] = useState<CompressionLevel>('recommended');
+  const [level, setLevel] = useState<CompressionLevel>(() =>
+    loadSessionState<CompressionLevel>('compress_level', 'recommended')
+  );
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
   const [progressText, setProgressText] = useState<string>('');
   const [result, setResult] = useState<CompressionResult | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   // Custom Settings
-  const [customSettings, setCustomSettings] = useState<CustomCompressionSettings>({
-    imageQuality: 0.65,
-    maxImageDimension: 1600,
-    resolutionDpi: 150,
-    convertToGrayscale: false,
-    removeMetadata: true,
-    losslessOptimization: true,
-  });
+  const [customSettings, setCustomSettings] = useState<CustomCompressionSettings>(() =>
+    loadSessionState<CustomCompressionSettings>('compress_customSettings', {
+      imageQuality: 0.65,
+      maxImageDimension: 1600,
+      resolutionDpi: 150,
+      convertToGrayscale: false,
+      removeMetadata: true,
+      losslessOptimization: true,
+    })
+  );
 
-  const [targetSizePreset, setTargetSizePreset] = useState<string>('none');
-  const [customTargetKb, setCustomTargetKb] = useState<string>('');
-  const [activePreviewTab, setActivePreviewTab] = useState<'compare' | 'compressed' | 'original'>('compare');
+  const [targetSizePreset, setTargetSizePreset] = useState<string>(() =>
+    loadSessionState<string>('compress_targetSizePreset', 'none')
+  );
+  const [customTargetKb, setCustomTargetKb] = useState<string>(() =>
+    loadSessionState<string>('compress_customTargetKb', '')
+  );
+  const [activePreviewTab, setActivePreviewTab] = useState<'compare' | 'compressed' | 'original'>(() =>
+    loadSessionState<'compare' | 'compressed' | 'original'>('compress_activePreviewTab', 'compare')
+  );
+
+  useEffect(() => {
+    saveSessionState('compress_level', level);
+  }, [level]);
+
+  useEffect(() => {
+    saveSessionState('compress_customSettings', customSettings);
+  }, [customSettings]);
+
+  useEffect(() => {
+    saveSessionState('compress_targetSizePreset', targetSizePreset);
+  }, [targetSizePreset]);
+
+  useEffect(() => {
+    saveSessionState('compress_customTargetKb', customTargetKb);
+  }, [customTargetKb]);
+
+  useEffect(() => {
+    saveSessionState('compress_activePreviewTab', activePreviewTab);
+  }, [activePreviewTab]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (initialFile) {
+      void saveWorkspaceFiles('compress', [initialFile]);
+      return;
+    }
+    loadWorkspaceFiles('compress').then((saved) => {
+      if (!cancelled && saved[0]) {
+        setFile(saved[0]);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [initialFile]);
 
   // Preview canvas references
   const origCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -173,6 +226,7 @@ export const CompressWorkspace: React.FC<CompressWorkspaceProps> = ({
     setResult(null);
     setError(null);
     fileBytesRef.current = null;
+    void clearWorkspaceFiles('compress');
   };
 
   return (
@@ -241,6 +295,7 @@ export const CompressWorkspace: React.FC<CompressWorkspaceProps> = ({
             onFilesSelected={(files) => {
               if (files.length > 0 && files[0]) {
                 setFile(files[0]);
+                void saveWorkspaceFiles('compress', [files[0]]);
               }
             }}
           />

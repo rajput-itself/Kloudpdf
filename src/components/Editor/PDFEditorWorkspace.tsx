@@ -35,6 +35,13 @@ import { flattenPdfDocument } from '../../services/pdf/flatten';
 import { detectScannedPage, OcrLineItem } from '../../services/pdf/ocr';
 import { downloadBlob } from '../../utils/file';
 import {
+  saveSessionState,
+  loadSessionState,
+  clearSessionState,
+  saveWorkspaceFiles,
+  loadWorkspaceFiles,
+} from '../../utils/sessionState';
+import {
   EditorDeltaCommand,
   applyDeltaCommand,
   createDeltaCommand,
@@ -63,12 +70,16 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
   const [pdfDoc, setPdfDoc] = useState<pdfjsLib.PDFDocumentProxy | null>(null);
   const [pageDimensions, setPageDimensions] = useState<PageDimension[]>([]);
   const [pageThumbnails, setPageThumbnails] = useState<Record<number, string>>({});
-  const [currentPage, setCurrentPage] = useState<number>(1);
+  const [currentPage, setCurrentPage] = useState<number>(() =>
+    loadSessionState<number>('editor_currentPage', 1)
+  );
   const [zoom, setZoom] = useState<number>(() => {
-    return typeof window !== 'undefined' && window.innerWidth < 768 ? 0.6 : 1.0;
+    const defaultZoom = typeof window !== 'undefined' && window.innerWidth < 768 ? 0.6 : 1.0;
+    return loadSessionState<number>('editor_zoom', defaultZoom);
   });
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(() => {
-    return typeof window !== 'undefined' ? window.innerWidth < 900 : false;
+    const defaultCollapsed = typeof window !== 'undefined' ? window.innerWidth < 900 : false;
+    return loadSessionState<boolean>('editor_sidebarCollapsed', defaultCollapsed);
   });
 
   // Phase 4: Form, Metadata, Validation, Toast state
@@ -79,17 +90,23 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
   const [actionToast, setActionToast] = useState<string | null>(null);
 
   // Editing state (Phase 1)
-  const [activeMode, setActiveMode] = useState<EditorToolMode>('select');
-  const [objects, setObjects] = useState<EditorObject[]>([]);
+  const [activeMode, setActiveMode] = useState<EditorToolMode>(() =>
+    loadSessionState<EditorToolMode>('editor_activeMode', 'select')
+  );
+  const [objects, setObjects] = useState<EditorObject[]>(() =>
+    loadSessionState<EditorObject[]>('editor_objects', [])
+  );
   const [selectedObjectId, setSelectedObjectId] = useState<string | null>(null);
 
   // Editing state (Phase 2: True Content Editing)
   const [existingTexts, setExistingTexts] = useState<Record<number, ExistingTextItem[]>>({});
   const [existingImages, setExistingImages] = useState<Record<number, ExistingImageItem[]>>({});
-  const [contentEdits, setContentEdits] = useState<ContentEditState>({
-    modifiedTexts: {},
-    modifiedImages: {},
-  });
+  const [contentEdits, setContentEdits] = useState<ContentEditState>(() =>
+    loadSessionState<ContentEditState>('editor_contentEdits', {
+      modifiedTexts: {},
+      modifiedImages: {},
+    })
+  );
   const [selectedExistingTextId, setSelectedExistingTextId] = useState<string | null>(null);
   const [selectedExistingImageId, setSelectedExistingImageId] = useState<string | null>(null);
 
@@ -115,63 +132,101 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
   const [exportProgressMsg, setExportProgressMsg] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  // File loading lock
+  // File loading lock & session hydration flag
   const isLoadingRef = useRef(false);
+  const hasRestoredSessionRef = useRef(false);
+
+  useEffect(() => {
+    saveSessionState('editor_currentPage', currentPage);
+  }, [currentPage]);
+
+  useEffect(() => {
+    saveSessionState('editor_zoom', zoom);
+  }, [zoom]);
+
+  useEffect(() => {
+    saveSessionState('editor_sidebarCollapsed', isSidebarCollapsed);
+  }, [isSidebarCollapsed]);
+
+  useEffect(() => {
+    saveSessionState('editor_activeMode', activeMode);
+  }, [activeMode]);
+
+  useEffect(() => {
+    saveSessionState('editor_objects', objects);
+  }, [objects]);
+
+  useEffect(() => {
+    saveSessionState('editor_contentEdits', contentEdits);
+  }, [contentEdits]);
 
   // Load and parse PDF document from in-memory byte buffer
-  const loadDocumentFromBytes = useCallback(async (bytesData: Uint8Array, filename?: string) => {
-    isLoadingRef.current = true;
-    setErrorMessage(null);
+  const loadDocumentFromBytes = useCallback(
+    async (
+      bytesData: Uint8Array,
+      filename?: string,
+      options?: { preserveSession?: boolean }
+    ) => {
+      isLoadingRef.current = true;
+      setErrorMessage(null);
 
-    try {
-      const cleanBytes = new Uint8Array(bytesData.slice());
-      setOriginalPdfBytes(cleanBytes);
-      originalBytesRef.current = cleanBytes;
-      setOriginalBuffer(cleanBytes.buffer.slice(0));
-
-      const loadedPdf = await loadPdfDocument(cleanBytes.slice());
-      setPdfDoc(loadedPdf);
-
-      const numPages = loadedPdf.numPages;
-      const dims: PageDimension[] = [];
-
-      for (let i = 1; i <= numPages; i++) {
-        const page = await loadedPdf.getPage(i);
-        const viewport = page.getViewport({ scale: 1 });
-        dims.push({
-          pageNumber: i,
-          width: viewport.width,
-          height: viewport.height,
-          rotation: (page.rotate || 0) % 360,
-        });
-      }
-
-      setPageDimensions(dims);
-      if (filename) {
-        setFile(new File([cleanBytes.slice()], filename, { type: 'application/pdf' }));
-      }
-      setObjects([]);
-      setContentEdits({ modifiedTexts: {}, modifiedImages: {} });
-      setPast([]);
-      setFuture([]);
-      setSelectedObjectId(null);
-      setSelectedExistingTextId(null);
-      setSelectedExistingImageId(null);
-
-      // Inspect AcroForms presence
       try {
-        const formCheck = await inspectPdfForm(cleanBytes.slice());
-        setHasAcroForm(formCheck.fields.length > 0);
-      } catch {
-        setHasAcroForm(false);
-      }
+        const cleanBytes = new Uint8Array(bytesData.slice());
+        setOriginalPdfBytes(cleanBytes);
+        originalBytesRef.current = cleanBytes;
+        setOriginalBuffer(cleanBytes.buffer.slice(0));
 
-      // Auto-fit initial zoom on mobile screens
-      if (typeof window !== 'undefined' && window.innerWidth < 768 && dims[0]) {
-        const availWidth = window.innerWidth - 32;
-        const initialFitZoom = Math.max(0.4, Math.min(1.0, availWidth / dims[0].width));
-        setZoom(Number(initialFitZoom.toFixed(2)));
-      }
+        const loadedPdf = await loadPdfDocument(cleanBytes.slice());
+        setPdfDoc(loadedPdf);
+
+        const numPages = loadedPdf.numPages;
+        const dims: PageDimension[] = [];
+
+        for (let i = 1; i <= numPages; i++) {
+          const page = await loadedPdf.getPage(i);
+          const viewport = page.getViewport({ scale: 1 });
+          dims.push({
+            pageNumber: i,
+            width: viewport.width,
+            height: viewport.height,
+            rotation: (page.rotate || 0) % 360,
+          });
+        }
+
+        setPageDimensions(dims);
+        const resolvedName = filename || 'document.pdf';
+        const nextFile = new File([cleanBytes.slice()], resolvedName, { type: 'application/pdf' });
+        if (filename) {
+          setFile(nextFile);
+        }
+        if (options?.preserveSession) {
+          setCurrentPage((prev) => Math.max(1, Math.min(prev, numPages)));
+        } else {
+          setObjects([]);
+          setContentEdits({ modifiedTexts: {}, modifiedImages: {} });
+          setPast([]);
+          setFuture([]);
+          setSelectedObjectId(null);
+          setSelectedExistingTextId(null);
+          setSelectedExistingImageId(null);
+          clearSessionState('editor_scrollTop');
+          void saveWorkspaceFiles('editor', [nextFile]);
+        }
+
+        // Inspect AcroForms presence
+        try {
+          const formCheck = await inspectPdfForm(cleanBytes.slice());
+          setHasAcroForm(formCheck.fields.length > 0);
+        } catch {
+          setHasAcroForm(false);
+        }
+
+        // Auto-fit initial zoom on mobile screens
+        if (!options?.preserveSession && typeof window !== 'undefined' && window.innerWidth < 768 && dims[0]) {
+          const availWidth = window.innerWidth - 32;
+          const initialFitZoom = Math.max(0.4, Math.min(1.0, availWidth / dims[0].width));
+          setZoom(Number(initialFitZoom.toFixed(2)));
+        }
 
       // Render thumbnails asynchronously
       for (let i = 1; i <= Math.min(numPages, 15); i++) {
@@ -218,24 +273,72 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
   }, []);
 
   // Load and parse PDF document from selected File
-  const loadDocument = useCallback(async (selectedFile: File) => {
-    if (isLoadingRef.current) return;
-    try {
-      const buffer = await selectedFile.arrayBuffer();
-      const bytes = new Uint8Array(buffer);
-      await loadDocumentFromBytes(bytes, selectedFile.name);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to read file';
-      setErrorMessage(`Could not read file: ${msg}`);
-    }
-  }, [loadDocumentFromBytes]);
+  const loadDocument = useCallback(
+    async (selectedFile: File, options?: { preserveSession?: boolean }) => {
+      if (isLoadingRef.current) return;
+      try {
+        const buffer = await selectedFile.arrayBuffer();
+        const bytes = new Uint8Array(buffer);
+        await loadDocumentFromBytes(bytes, selectedFile.name, options);
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : 'Failed to read file';
+        setErrorMessage(`Could not read file: ${msg}`);
+      }
+    },
+    [loadDocumentFromBytes]
+  );
 
-  // Handle initialFile prop if provided
+  // Handle initialFile prop or restore persisted editor session
   useEffect(() => {
     if (initialFile && !pdfDoc) {
+      hasRestoredSessionRef.current = true;
       loadDocument(initialFile);
+      return;
+    }
+    if (!hasRestoredSessionRef.current && !pdfDoc) {
+      hasRestoredSessionRef.current = true;
+      loadWorkspaceFiles('editor').then((saved) => {
+        if (saved[0]) {
+          loadDocument(saved[0], { preserveSession: true });
+        }
+      });
     }
   }, [initialFile, pdfDoc, loadDocument]);
+
+  // Persist and restore .editor-canvas-viewport scroll position
+  useEffect(() => {
+    if (!pdfDoc) return;
+    const viewport = document.querySelector<HTMLElement>('.editor-canvas-viewport');
+    if (!viewport) return;
+
+    const savedScroll = loadSessionState<number>('editor_scrollTop', 0);
+    let rafId = 0;
+    if (savedScroll > 0) {
+      rafId = window.requestAnimationFrame(() => {
+        viewport.scrollTop = savedScroll;
+      });
+    }
+
+    let timer: number | undefined;
+    const handleScroll = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        saveSessionState('editor_scrollTop', Math.round(viewport.scrollTop));
+      }, 100);
+    };
+    const saveNow = () => {
+      saveSessionState('editor_scrollTop', Math.round(viewport.scrollTop));
+    };
+
+    viewport.addEventListener('scroll', handleScroll, { passive: true });
+    window.addEventListener('pagehide', saveNow);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(timer);
+      viewport.removeEventListener('scroll', handleScroll);
+      window.removeEventListener('pagehide', saveNow);
+    };
+  }, [pdfDoc, pageDimensions.length]);
 
   // Clean up PDF resources on unmount
   useEffect(() => {

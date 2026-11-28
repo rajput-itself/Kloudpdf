@@ -24,6 +24,13 @@ import {
 import { loadPdfDocument, renderPageToDataUrl } from '../../services/pdf/render';
 import { downloadBlob } from '../../utils/file';
 import { revokeObjectUrls } from '../../utils/disposableScope';
+import {
+  saveSessionState,
+  loadSessionState,
+  saveWorkspaceFiles,
+  loadWorkspaceFiles,
+  clearWorkspaceFiles,
+} from '../../utils/sessionState';
 import './OCRWorkspace.css';
 
 interface OCRWorkspaceProps {
@@ -54,10 +61,35 @@ export const OCRWorkspace: React.FC<OCRWorkspaceProps> = ({
   const [isPdf, setIsPdf] = useState<boolean>(true);
 
   // Configuration options
-  const [language, setLanguage] = useState<OcrLanguage>('eng');
-  const [pageRangeMode, setPageRangeMode] = useState<'all' | 'custom'>('all');
-  const [selectedPages, setSelectedPages] = useState<number[]>([]);
-  const [generateSearchablePdf, setGenerateSearchablePdf] = useState<boolean>(true);
+  const [language, setLanguage] = useState<OcrLanguage>(() =>
+    loadSessionState<OcrLanguage>('ocr_language', 'eng')
+  );
+  const [pageRangeMode, setPageRangeMode] = useState<'all' | 'custom'>(() =>
+    loadSessionState<'all' | 'custom'>('ocr_pageRangeMode', 'all')
+  );
+  const [selectedPages, setSelectedPages] = useState<number[]>(() =>
+    loadSessionState<number[]>('ocr_selectedPages', [])
+  );
+  const [generateSearchablePdf, setGenerateSearchablePdf] = useState<boolean>(() =>
+    loadSessionState<boolean>('ocr_searchablePdf', true)
+  );
+  const hasRestoredRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    saveSessionState('ocr_language', language);
+  }, [language]);
+
+  useEffect(() => {
+    saveSessionState('ocr_pageRangeMode', pageRangeMode);
+  }, [pageRangeMode]);
+
+  useEffect(() => {
+    saveSessionState('ocr_selectedPages', selectedPages);
+  }, [selectedPages]);
+
+  useEffect(() => {
+    saveSessionState('ocr_searchablePdf', generateSearchablePdf);
+  }, [generateSearchablePdf]);
 
   // Execution & Progress state
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
@@ -75,44 +107,57 @@ export const OCRWorkspace: React.FC<OCRWorkspaceProps> = ({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // Load document information on file selection
-  const handleFileSelected = useCallback(async (selectedFile: File) => {
-    setFile(selectedFile);
-    setResult(null);
-    setErrorMessage(null);
-    setPageThumbnails({});
-
-    const isPdfFile =
-      selectedFile.type === 'application/pdf' || selectedFile.name.toLowerCase().endsWith('.pdf');
-    setIsPdf(isPdfFile);
-
-    if (isPdfFile) {
-      try {
-        const buffer = await selectedFile.arrayBuffer();
-        const pdf = await loadPdfDocument(buffer.slice(0));
-        setPageCount(pdf.numPages);
-        setSelectedPages(Array.from({ length: pdf.numPages }, (_, i) => i + 1));
-
-        // Render first few thumbnails for page preview
-        for (let i = 1; i <= Math.min(pdf.numPages, 10); i++) {
-          try {
-            const thumbUrl = await renderPageToDataUrl(pdf, i, 0.25);
-            setPageThumbnails((prev) => ({ ...prev, [i]: thumbUrl }));
-          } catch {
-            // Ignore thumbnail failure
-          }
-        }
-      } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : 'Could not read PDF';
-        setErrorMessage(`Failed to read document: ${msg}`);
+  const handleFileSelected = useCallback(
+    async (selectedFile: File, options?: { preserveSession?: boolean }) => {
+      setFile(selectedFile);
+      setResult(null);
+      setErrorMessage(null);
+      setPageThumbnails({});
+      if (!options?.preserveSession) {
+        void saveWorkspaceFiles('ocr', [selectedFile]);
       }
-    } else {
-      // Raster image file
-      setPageCount(1);
-      setSelectedPages([1]);
-      const imgUrl = URL.createObjectURL(selectedFile);
-      setPageThumbnails({ 1: imgUrl });
-    }
-  }, []);
+
+      const isPdfFile =
+        selectedFile.type === 'application/pdf' || selectedFile.name.toLowerCase().endsWith('.pdf');
+      setIsPdf(isPdfFile);
+
+      if (isPdfFile) {
+        try {
+          const buffer = await selectedFile.arrayBuffer();
+          const pdf = await loadPdfDocument(buffer.slice(0));
+          setPageCount(pdf.numPages);
+          if (options?.preserveSession) {
+            setSelectedPages((prev) => {
+              const valid = prev.filter((p) => p >= 1 && p <= pdf.numPages);
+              return valid.length > 0 ? valid : Array.from({ length: pdf.numPages }, (_, i) => i + 1);
+            });
+          } else {
+            setSelectedPages(Array.from({ length: pdf.numPages }, (_, i) => i + 1));
+          }
+
+          // Render first few thumbnails for page preview
+          for (let i = 1; i <= Math.min(pdf.numPages, 10); i++) {
+            try {
+              const thumbUrl = await renderPageToDataUrl(pdf, i, 0.25);
+              setPageThumbnails((prev) => ({ ...prev, [i]: thumbUrl }));
+            } catch {
+              // Ignore thumbnail failure
+            }
+          }
+        } catch (err: unknown) {
+          const msg = err instanceof Error ? err.message : 'Could not read PDF';
+          setErrorMessage(`Failed to read document: ${msg}`);
+        }
+      } else {
+        // Raster image file
+        setPageCount(1);
+        setSelectedPages([1]);
+        const imgUrl = URL.createObjectURL(selectedFile);
+        setPageThumbnails({ 1: imgUrl });
+      }
+    },
+    []
+  );
 
   useEffect(() => {
     const urls = Object.values(pageThumbnails);
@@ -121,7 +166,17 @@ export const OCRWorkspace: React.FC<OCRWorkspaceProps> = ({
 
   useEffect(() => {
     if (initialFile && !file) {
+      hasRestoredRef.current = true;
       handleFileSelected(initialFile);
+      return;
+    }
+    if (!hasRestoredRef.current && !file) {
+      hasRestoredRef.current = true;
+      loadWorkspaceFiles('ocr').then((saved) => {
+        if (saved[0]) {
+          handleFileSelected(saved[0], { preserveSession: true });
+        }
+      });
     }
   }, [initialFile, file, handleFileSelected]);
 
@@ -296,6 +351,7 @@ export const OCRWorkspace: React.FC<OCRWorkspaceProps> = ({
             onClick={() => {
               setFile(null);
               setResult(null);
+              void clearWorkspaceFiles('ocr');
             }}
             icon={<RotateCcw size={14} />}
           >
