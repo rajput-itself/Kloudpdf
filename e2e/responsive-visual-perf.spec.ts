@@ -4,12 +4,13 @@ test.describe('Responsive Layout, Visual Regression & Core Web Vitals', () => {
   test('Zero horizontal overflow across homepage and tool workspaces', async ({ page }) => {
     const routes = [
       '/',
-      '/#/compress-pdf',
-      '/#/batch-pdf',
-      '/#/ocr-pdf',
-      '/#/redact-pdf',
-      '/#/edit-pdf',
-      '/#/rotate',
+      '/compress-pdf/',
+      '/batch-pdf/',
+      '/ocr-pdf/',
+      '/redact-pdf/',
+      '/edit-pdf/',
+      '/rotate/',
+      '/about/',
     ];
     for (const route of routes) {
       await page.goto(route);

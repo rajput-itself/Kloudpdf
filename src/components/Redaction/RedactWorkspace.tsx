@@ -10,9 +10,10 @@ import {
   Plus,
   X,
 } from 'lucide-react';
-import { ToolDefinition } from '../../types';
+import { ToolDefinition, ToolId } from '../../types';
 import { Button } from '../common/Button/Button';
 import { FileUpload } from '../FileUpload/FileUpload';
+import { ToolSeoSection } from '../SEO/ToolSeoSection';
 import { loadPdfDocument, renderPageToCanvas } from '../../services/pdf/render';
 import {
   applyPermanentRedaction,
@@ -32,6 +33,7 @@ import './RedactWorkspace.css';
 interface RedactWorkspaceProps {
   tool: ToolDefinition;
   onBack: () => void;
+  onSelectTool?: (toolId: ToolId) => void;
   initialFile?: File;
   onOpenInEditor?: (file: File) => void;
 }
@@ -39,6 +41,7 @@ interface RedactWorkspaceProps {
 export const RedactWorkspace: React.FC<RedactWorkspaceProps> = ({
   tool,
   onBack,
+  onSelectTool,
   initialFile,
 }) => {
   const [file, setFile] = useState<File | null>(initialFile || null);
@@ -298,6 +301,7 @@ export const RedactWorkspace: React.FC<RedactWorkspaceProps> = ({
             </div>
           </div>
         </div>
+        {onSelectTool && <ToolSeoSection toolId={tool.id} onSelectTool={onSelectTool} />}
       </div>
     );
   }

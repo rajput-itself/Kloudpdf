@@ -26,8 +26,9 @@ import {
   Sliders,
   Loader2,
 } from 'lucide-react';
-import { ToolDefinition } from '../../types';
+import { ToolDefinition, ToolId } from '../../types';
 import { Button } from '../common/Button/Button';
+import { ToolSeoSection } from '../SEO/ToolSeoSection';
 import { formatBytes, downloadBlob } from '../../utils/file';
 import { getDeviceCapabilities } from '../../utils/deviceLimits';
 import { ingestUserFiles } from '../../services/security/ingestFile';
@@ -57,10 +58,13 @@ import './BatchWorkspace.css';
 interface BatchWorkspaceProps {
   tool: ToolDefinition;
   onBack: () => void;
+  onSelectTool?: (toolId: ToolId) => void;
 }
 
 export const BatchWorkspace: React.FC<BatchWorkspaceProps> = ({
+  tool,
   onBack,
+  onSelectTool,
 }) => {
   const [items, setItems] = useState<BatchItem[]>([]);
   const [operation, setOperation] = useState<BatchOperationType>(() =>
@@ -889,6 +893,10 @@ export const BatchWorkspace: React.FC<BatchWorkspaceProps> = ({
           )}
         </main>
       </div>
+
+      {items.length === 0 && onSelectTool && (
+        <ToolSeoSection toolId={tool.id} onSelectTool={onSelectTool} />
+      )}
 
       {/* Save Preset Modal */}
       {showSavePresetModal && (

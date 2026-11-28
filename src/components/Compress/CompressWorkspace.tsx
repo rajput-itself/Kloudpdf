@@ -15,9 +15,10 @@ import {
   ArrowRight,
   TrendingDown,
 } from 'lucide-react';
-import { ToolDefinition } from '../../types';
+import { ToolDefinition, ToolId } from '../../types';
 import { Button } from '../common/Button/Button';
 import { FileUpload } from '../FileUpload/FileUpload';
+import { ToolSeoSection } from '../SEO/ToolSeoSection';
 import { formatBytes, downloadBlob } from '../../utils/file';
 import { loadPdfDocument, renderPageToCanvas } from '../../services/pdf/render';
 import {
@@ -38,12 +39,14 @@ import './CompressWorkspace.css';
 interface CompressWorkspaceProps {
   tool: ToolDefinition;
   onBack: () => void;
+  onSelectTool?: (toolId: ToolId) => void;
   initialFile?: File;
 }
 
 export const CompressWorkspace: React.FC<CompressWorkspaceProps> = ({
   tool,
   onBack,
+  onSelectTool,
   initialFile,
 }) => {
   const [file, setFile] = useState<File | null>(initialFile || null);
@@ -244,9 +247,9 @@ export const CompressWorkspace: React.FC<CompressWorkspaceProps> = ({
             Tools
           </Button>
           <div className="compress-doc-info">
-            <h1 className="compress-doc-title">
+            <span className="compress-doc-title">
               {file ? file.name : 'Compress PDF'}
-            </h1>
+            </span>
             {file && (
               <span className="compress-size-pill">
                 {formatBytes(file.size)}
@@ -283,23 +286,26 @@ export const CompressWorkspace: React.FC<CompressWorkspaceProps> = ({
 
       {/* Main Workspace Layout */}
       {!file ? (
-        <div className="compress-upload-container">
-          <div className="compress-hero-box">
-            <h2>Compress PDF</h2>
-            <p>
-              Reduce PDF file size locally inside your browser without uploading files
-            </p>
+        <>
+          <div className="compress-upload-container">
+            <div className="compress-hero-box">
+              <h1>Compress PDF Size Locally</h1>
+              <p>
+                Reduce PDF file size locally inside your browser without uploading files
+              </p>
+            </div>
+            <FileUpload
+              tool={tool}
+              onFilesSelected={(files) => {
+                if (files.length > 0 && files[0]) {
+                  setFile(files[0]);
+                  void saveWorkspaceFiles('compress', [files[0]]);
+                }
+              }}
+            />
           </div>
-          <FileUpload
-            tool={tool}
-            onFilesSelected={(files) => {
-              if (files.length > 0 && files[0]) {
-                setFile(files[0]);
-                void saveWorkspaceFiles('compress', [files[0]]);
-              }
-            }}
-          />
-        </div>
+          {onSelectTool && <ToolSeoSection toolId={tool.id} onSelectTool={onSelectTool} />}
+        </>
       ) : (
         <div className="compress-body">
           {/* Left Controls Panel */}

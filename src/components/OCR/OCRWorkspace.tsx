@@ -13,9 +13,10 @@ import {
   XCircle,
   FileEdit,
 } from 'lucide-react';
-import { ToolDefinition } from '../../types';
+import { ToolDefinition, ToolId } from '../../types';
 import { Button } from '../common/Button/Button';
 import { FileUpload } from '../FileUpload/FileUpload';
+import { ToolSeoSection } from '../SEO/ToolSeoSection';
 import {
   runOcrOnImageOrPdf,
   OcrResult,
@@ -36,6 +37,7 @@ import './OCRWorkspace.css';
 interface OCRWorkspaceProps {
   tool: ToolDefinition;
   onBack: () => void;
+  onSelectTool?: (toolId: ToolId) => void;
   initialFile?: File;
   onOpenInEditor?: (file: File) => void;
 }
@@ -51,6 +53,7 @@ const SUPPORTED_LANGUAGES: { id: OcrLanguage; name: string; nativeName: string }
 export const OCRWorkspace: React.FC<OCRWorkspaceProps> = ({
   tool,
   onBack,
+  onSelectTool,
   initialFile,
   onOpenInEditor,
 }) => {
@@ -314,7 +317,7 @@ export const OCRWorkspace: React.FC<OCRWorkspaceProps> = ({
                 <p>Embeds transparent selectable text matching original page coordinates.</p>
               </div>
             </div>
-            <div className="ocr-feature-item">
+              <div className="ocr-feature-item">
               <FileEdit size={18} className="text-primary" />
               <div>
                 <strong>Editable in PDF Editor</strong>
@@ -323,6 +326,7 @@ export const OCRWorkspace: React.FC<OCRWorkspaceProps> = ({
             </div>
           </div>
         </div>
+        {onSelectTool && <ToolSeoSection toolId={tool.id} onSelectTool={onSelectTool} />}
       </div>
     );
   }
