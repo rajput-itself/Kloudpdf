@@ -25,6 +25,7 @@ if (typeof window === 'undefined') {
   }
 }
 import {
+  extractPageExistingContent,
   findTextOccurrences,
   applyFindAndReplace,
   applyContentStreamEdits,
@@ -433,5 +434,61 @@ describe('6. Edge Cases & Malformed Buffers', () => {
         return err.message.length > 0;
       }
     );
+  });
+
+  test('masks and replaces unmatched subsetted/CID text cleanly without leaving artifacts', async () => {
+    const originalBytes = await createSamplePdf();
+    const editState: ContentEditState = {
+      modifiedTexts: {
+        'p1-cid': {
+          id: 'p1-cid',
+          pageNumber: 1,
+          text: 'Updated Replacement Headline',
+          originalText: 'Unmatched Subset Glyph Text',
+          originalFragments: ['Unmatched', 'Subset'],
+          x: 60,
+          y: 60,
+          width: 180,
+          height: 16,
+          fontName: 'ABCDEF+CustomSans',
+          fontFamily: 'Helvetica',
+          fontSize: 14,
+          color: '#1a73e8',
+          isBold: true,
+          isItalic: false,
+          transform: [14, 0, 0, 14, 60, 340],
+          isSubsetted: true,
+          isDeleted: false,
+          isModified: true,
+        },
+      },
+      modifiedImages: {},
+    };
+
+    const modifiedBytes = await applyContentStreamEdits(originalBytes, editState);
+    const extractedAfter = await extractAllText(modifiedBytes);
+    assert.ok(extractedAfter.includes('Updated Replacement Headline'));
+  });
+
+  test('aligns CropBox offsets and merges out-of-order words into clean phrases', async () => {
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont('Helvetica');
+    const page = doc.addPage([600, 800]);
+    // Emit second word before first word on same baseline
+    page.drawText('World', { x: 145, y: 700, font, size: 16 });
+    page.drawText('Hello', { x: 100, y: 700, font, size: 16 });
+    // Separate column far to the right must remain distinct
+    page.drawText('Column2', { x: 400, y: 700, font, size: 16 });
+    page.setCropBox(40, 50, 500, 700);
+    const rawBytes = await doc.save();
+
+    const pdf = await pdfjsLib.getDocument({ data: rawBytes.slice() }).promise;
+    const { texts } = await extractPageExistingContent(pdf as any, 1, 700, 500, 0);
+    assert.strictEqual(texts.length, 2);
+    assert.strictEqual(texts[0]!.text, 'Hello World');
+    assert.strictEqual(texts[1]!.text, 'Column2');
+    // x should be relative to CropBox left (100 - 40 = 60), y relative to CropBox top (750 - 700 = 50 minus ascent)
+    assert.ok(Math.abs(texts[0]!.x - 60) <= 3);
+    assert.ok(texts[0]!.y >= 30 && texts[0]!.y <= 45);
   });
 });

@@ -1,8 +1,18 @@
 import { test, expect } from '@playwright/test';
+import { createSyntheticPdf } from './helpers/pdfFixtures';
 
 test.describe('Responsive Layout, Visual Regression & Core Web Vitals', () => {
   test('Zero horizontal overflow across homepage and tool workspaces', async ({ page }) => {
-    const routes = ['/', '/#/compress-pdf', '/#/batch-pdf', '/#/rotate'];
+    const routes = [
+      '/',
+      '/#/compress-pdf',
+      '/#/batch-pdf',
+      '/#/ocr-pdf',
+      '/#/redact-pdf',
+      '/#/edit-pdf',
+      '/#/rotate',
+      '/#/annotate-pdf',
+    ];
     for (const route of routes) {
       await page.goto(route);
       await page.waitForLoadState('networkidle');
@@ -13,6 +23,51 @@ test.describe('Responsive Layout, Visual Regression & Core Web Vitals', () => {
       expect(overflow, `Horizontal overflow detected at ${route}`).toBe(false);
     }
   });
+
+  for (const ws of [
+    { name: 'Compress PDF', route: '/#/compress-pdf', readySelector: '.compress-topbar' },
+    { name: 'Batch PDF', route: '/#/batch-pdf', readySelector: '.batch-item-card' },
+    { name: 'OCR PDF', route: '/#/ocr-pdf', readySelector: '.ocr-top-bar' },
+    { name: 'Redact PDF', route: '/#/redact-pdf', readySelector: '.redact-topbar' },
+    { name: 'Rotate PDF', route: '/#/rotate', readySelector: '.workspace-configured-layout' },
+    { name: 'Annotate PDF', route: '/#/annotate-pdf', readySelector: '.interactive-canvas-wrapper' },
+  ]) {
+    test(`Zero horizontal overflow inside active ${ws.name} workspace`, async ({ page }) => {
+      const pdf = await createSyntheticPdf(2, 'Responsive Workspace Check');
+      await page.goto(ws.route);
+      const fileInput = page.locator('input[type="file"]').first();
+      await fileInput.waitFor({ state: 'attached', timeout: 15_000 });
+      await fileInput.setInputFiles({
+        name: 'very-long-sample-document-filename-for-responsive-overflow-testing.pdf',
+        mimeType: 'application/pdf',
+        buffer: pdf,
+      });
+
+      await expect(page.locator(ws.readySelector)).toBeVisible({ timeout: 15_000 });
+
+      const metrics = await page.evaluate(() => {
+        const docOverflow = document.documentElement.scrollWidth > window.innerWidth + 1;
+        const headerEl = document.querySelector(
+          '.header, .compress-topbar, .batch-topbar, .ocr-top-bar, .redact-topbar, .editor-topbar'
+        );
+        const headerRect = headerEl?.getBoundingClientRect();
+        return {
+          docOverflow,
+          scrollWidth: document.documentElement.scrollWidth,
+          innerWidth: window.innerWidth,
+          headerRight: headerRect ? Math.round(headerRect.right) : 0,
+        };
+      });
+
+      expect(
+        metrics.docOverflow,
+        `Active workspace overflow at ${ws.route} (scrollWidth=${metrics.scrollWidth}, innerWidth=${metrics.innerWidth})`
+      ).toBe(false);
+      expect(metrics.headerRight, `Topbar/Header overflow at ${ws.route}`).toBeLessThanOrEqual(
+        metrics.innerWidth + 1
+      );
+    });
+  }
 
   test('Homepage Core Web Vitals (LCP <= 2500ms, CLS <= 0.1) in laboratory preview', async ({
     page,

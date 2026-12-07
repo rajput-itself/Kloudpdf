@@ -12,9 +12,21 @@ export type EditorToolMode =
   | 'circle'
   | 'line'
   | 'arrow'
+  | 'underline'
+  | 'strikethrough'
   | 'drawing'
   | 'highlight'
+  | 'whiteout'
   | 'note'
+  | 'symbol-check'
+  | 'symbol-cross'
+  | 'symbol-dot'
+  | 'link'
+  | 'form-text'
+  | 'form-checkbox'
+  | 'form-radio'
+  | 'form-dropdown'
+  | 'stamp'
   | 'signature'
   | 'redact';
 
@@ -41,6 +53,8 @@ export interface TextEditorObject extends BaseEditorObject {
   color: string; // Hex color e.g. '#202124'
   isBold: boolean;
   isItalic: boolean;
+  isUnderline?: boolean;
+  backgroundColor?: string;
   lineHeight: number; // Multiplier, e.g. 1.25
   textAlign?: 'left' | 'center' | 'right';
 }
@@ -53,7 +67,7 @@ export interface ImageEditorObject extends BaseEditorObject {
 }
 
 export interface ShapeEditorObject extends BaseEditorObject {
-  type: 'rectangle' | 'circle' | 'line' | 'arrow';
+  type: 'rectangle' | 'circle' | 'line' | 'arrow' | 'underline' | 'strikethrough';
   strokeColor: string;
   strokeWidth: number; // in PDF points
   fillColor: string; // 'transparent' or hex color
@@ -90,6 +104,46 @@ export interface SignatureEditorObject extends BaseEditorObject {
   strokeColor: string;
 }
 
+export interface WhiteoutEditorObject extends BaseEditorObject {
+  type: 'whiteout';
+  color: string; // Default #ffffff
+}
+
+export interface SymbolEditorObject extends BaseEditorObject {
+  type: 'symbol';
+  symbol: 'check' | 'cross' | 'dot';
+  color: string;
+  strokeWidth?: number;
+}
+
+export interface LinkEditorObject extends BaseEditorObject {
+  type: 'link';
+  linkType: 'url' | 'page';
+  url: string;
+  targetPage: number;
+  label?: string;
+  borderColor?: string;
+  showBorder?: boolean;
+}
+
+export interface FormFieldEditorObject extends BaseEditorObject {
+  type: 'form-field';
+  fieldType: 'text' | 'checkbox' | 'radio' | 'dropdown';
+  fieldName: string;
+  defaultValue?: string;
+  radioValue?: string;
+  isChecked?: boolean;
+  options?: string[];
+  isRequired?: boolean;
+  fontSize?: number;
+}
+
+export interface StampEditorObject extends BaseEditorObject {
+  type: 'stamp';
+  label: string;
+  color: string;
+}
+
 export interface RedactionEditorObject extends BaseEditorObject {
   type: 'redaction';
   color?: string;
@@ -104,6 +158,11 @@ export type EditorObject =
   | ShapeEditorObject
   | DrawingEditorObject
   | HighlightEditorObject
+  | WhiteoutEditorObject
+  | SymbolEditorObject
+  | LinkEditorObject
+  | FormFieldEditorObject
+  | StampEditorObject
   | NoteEditorObject
   | SignatureEditorObject
   | RedactionEditorObject;
@@ -123,6 +182,7 @@ export interface ExistingTextItem {
   pageNumber: number; // 1-indexed
   text: string;
   originalText: string;
+  originalFragments?: string[];
   x: number; // PDF points from page top-left
   y: number; // PDF points from page top-left
   width: number;

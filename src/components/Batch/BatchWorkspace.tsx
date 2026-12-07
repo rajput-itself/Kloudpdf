@@ -30,6 +30,7 @@ import { ToolDefinition } from '../../types';
 import { Button } from '../common/Button/Button';
 import { formatBytes, downloadBlob } from '../../utils/file';
 import { getDeviceCapabilities } from '../../utils/deviceLimits';
+import { saveToolSession, loadToolSession, clearToolSession } from '../../utils/sessionStorageDb';
 import { ingestUserFiles } from '../../services/security/ingestFile';
 import {
   BatchItem,
@@ -53,6 +54,7 @@ interface BatchWorkspaceProps {
 }
 
 export const BatchWorkspace: React.FC<BatchWorkspaceProps> = ({
+  tool,
   onBack,
 }) => {
   const [items, setItems] = useState<BatchItem[]>([]);
@@ -81,11 +83,48 @@ export const BatchWorkspace: React.FC<BatchWorkspaceProps> = ({
   const abortControllerRef = useRef<AbortController | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Load Presets on Mount
+  // Load Presets & Restore Session Files on Mount
   useEffect(() => {
     const loaded = getBatchPresets();
     setPresets(loaded);
-  }, []);
+
+    let cancelled = false;
+    (async () => {
+      const saved = await loadToolSession(tool.id);
+      if (cancelled || !saved || saved.files.length === 0) return;
+      const restoredItems: BatchItem[] = saved.files.map((f, idx) => ({
+        id: `restored_${Date.now()}_${idx}`,
+        file: f,
+        name: f.name,
+        size: f.size,
+        status: 'pending',
+        progress: 0,
+        statusMessage: 'Ready',
+      }));
+      setItems(restoredItems);
+      for (const it of restoredItems) {
+        inspectPdfPageCount(it.file).then((count) => {
+          setItems((current) =>
+            current.map((curr) => (curr.id === it.id ? { ...curr, pageCount: count } : curr))
+          );
+        });
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [tool.id]);
+
+  // Persist batch file queue across browser reloads (only when queue membership changes)
+  const batchFilesKey = items.map((it) => `${it.id}:${it.name}:${it.size}`).join('|');
+  useEffect(() => {
+    if (items.length === 0) return;
+    void saveToolSession(
+      tool.id,
+      items.map((it) => it.file)
+    );
+  }, [batchFilesKey, tool.id]);
 
   // Handle Preset Selection
   const handleSelectPreset = (presetId: string) => {
@@ -207,7 +246,11 @@ export const BatchWorkspace: React.FC<BatchWorkspaceProps> = ({
 
   // Remove individual item
   const handleRemoveItem = (itemId: string) => {
-    setItems((prev) => prev.filter((i) => i.id !== itemId));
+    setItems((prev) => {
+      const next = prev.filter((i) => i.id !== itemId);
+      if (next.length === 0) void clearToolSession(tool.id);
+      return next;
+    });
   };
 
   // Clear completed jobs

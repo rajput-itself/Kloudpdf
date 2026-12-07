@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
+import { PDFDocument, degrees } from 'pdf-lib';
 import { ToolDefinition } from '../../types';
 import {
   EditorObject,
@@ -22,6 +23,7 @@ import { OcrCorrectionModal } from './OcrCorrectionModal';
 import { FormFillModal } from './FormFillModal';
 import { MetadataModal } from './MetadataModal';
 import { ValidationModal } from './ValidationModal';
+import { CropModal, CropInsets } from './CropModal';
 import { FileUpload } from '../FileUpload/FileUpload';
 import { loadPdfDocument, renderPageToDataUrl } from '../../services/pdf/render';
 import { exportEditedPdf } from '../../services/pdf/editorExport';
@@ -39,6 +41,11 @@ import {
   applyDeltaCommand,
   createDeltaCommand,
 } from '../../utils/historyStack';
+import {
+  saveToolSession,
+  loadToolSession,
+  clearToolSession,
+} from '../../utils/sessionStorageDb';
 import { AlertCircle, ScanText } from 'lucide-react';
 import './PDFEditorWorkspace.css';
 
@@ -71,17 +78,21 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
     return typeof window !== 'undefined' ? window.innerWidth < 900 : false;
   });
 
-  // Phase 4: Form, Metadata, Validation, Toast state
+  // Phase 4: Form, Metadata, Validation, Crop, Toast state
   const [isFormModalOpen, setIsFormModalOpen] = useState(false);
   const [isMetadataModalOpen, setIsMetadataModalOpen] = useState(false);
   const [isValidationModalOpen, setIsValidationModalOpen] = useState(false);
+  const [isCropModalOpen, setIsCropModalOpen] = useState(false);
   const [hasAcroForm, setHasAcroForm] = useState(false);
   const [actionToast, setActionToast] = useState<string | null>(null);
+  const [isRestoringSession, setIsRestoringSession] = useState<boolean>(() => !initialFile);
+  const clipboardObjectRef = useRef<EditorObject | null>(null);
 
   // Editing state (Phase 1)
   const [activeMode, setActiveMode] = useState<EditorToolMode>('select');
   const [objects, setObjects] = useState<EditorObject[]>([]);
   const [selectedObjectId, setSelectedObjectId] = useState<string | null>(null);
+  const [editingTextId, setEditingTextId] = useState<string | null>(null);
 
   // Editing state (Phase 2: True Content Editing)
   const [existingTexts, setExistingTexts] = useState<Record<number, ExistingTextItem[]>>({});
@@ -100,6 +111,7 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
 
   // Before & After state
   const [isBeforeAfterOpen, setIsBeforeAfterOpen] = useState(false);
+  const [editedPreviewUrl, setEditedPreviewUrl] = useState<string | undefined>(undefined);
 
   // OCR Scanned Text Modal state (Phase 3)
   const [isOcrModalOpen, setIsOcrModalOpen] = useState(false);
@@ -108,6 +120,12 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
   // Undo / Redo History (compact delta commands across overlay objects and content edits)
   const [past, setPast] = useState<EditorDeltaCommand[]>([]);
   const [future, setFuture] = useState<EditorDeltaCommand[]>([]);
+  const interactionStartObjectsRef = useRef<EditorObject[] | null>(null);
+  const interactionStartContentRef = useRef<ContentEditState | null>(null);
+  const objectsRef = useRef<EditorObject[]>(objects);
+  objectsRef.current = objects;
+  const contentEditsRef = useRef<ContentEditState>(contentEdits);
+  contentEditsRef.current = contentEdits;
 
   // Modals & UI feedback
   const [signatureModalOpen, setSignatureModalOpen] = useState(false);
@@ -119,7 +137,11 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
   const isLoadingRef = useRef(false);
 
   // Load and parse PDF document from in-memory byte buffer
-  const loadDocumentFromBytes = useCallback(async (bytesData: Uint8Array, filename?: string) => {
+  const loadDocumentFromBytes = useCallback(async (
+    bytesData: Uint8Array,
+    filename?: string,
+    preserveEdits: boolean = false
+  ) => {
     isLoadingRef.current = true;
     setErrorMessage(null);
 
@@ -150,13 +172,32 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
       if (filename) {
         setFile(new File([cleanBytes.slice()], filename, { type: 'application/pdf' }));
       }
-      setObjects([]);
-      setContentEdits({ modifiedTexts: {}, modifiedImages: {} });
-      setPast([]);
-      setFuture([]);
-      setSelectedObjectId(null);
-      setSelectedExistingTextId(null);
-      setSelectedExistingImageId(null);
+      if (!preserveEdits) {
+        setObjects([]);
+        setContentEdits({ modifiedTexts: {}, modifiedImages: {} });
+        setPast([]);
+        setFuture([]);
+        setSelectedObjectId(null);
+        setSelectedExistingTextId(null);
+        setSelectedExistingImageId(null);
+      }
+
+      // Immediately persist active document bytes so instant browser refresh preserves it
+      if (filename) {
+        const nextFile = new File([cleanBytes.slice()], filename, { type: 'application/pdf' });
+        void saveToolSession('edit-pdf', [nextFile], {
+          rawPrimaryBytes: cleanBytes,
+          editorState: preserveEdits
+            ? {
+                objects: objectsRef.current,
+                contentEdits: contentEditsRef.current,
+              }
+            : {
+                objects: [],
+                contentEdits: { modifiedTexts: {}, modifiedImages: {} },
+              },
+        });
+      }
 
       // Inspect AcroForms presence
       try {
@@ -167,14 +208,15 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
       }
 
       // Auto-fit initial zoom on mobile screens
-      if (typeof window !== 'undefined' && window.innerWidth < 768 && dims[0]) {
-        const availWidth = window.innerWidth - 32;
+      if (!preserveEdits && typeof window !== 'undefined' && window.innerWidth < 768 && dims[0]) {
+        const availWidth = window.innerWidth - 24;
         const initialFitZoom = Math.max(0.4, Math.min(1.0, availWidth / dims[0].width));
         setZoom(Number(initialFitZoom.toFixed(2)));
       }
 
-      // Render thumbnails asynchronously
-      for (let i = 1; i <= Math.min(numPages, 15); i++) {
+      // Render initial thumbnails immediately; remaining pages render lazily on navigation
+      setPageThumbnails({});
+      for (let i = 1; i <= Math.min(numPages, 10); i++) {
         try {
           const thumbUrl = await renderPageToDataUrl(loadedPdf, i, 0.25);
           setPageThumbnails((prev) => ({ ...prev, [i]: thumbUrl }));
@@ -233,9 +275,72 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
   // Handle initialFile prop if provided
   useEffect(() => {
     if (initialFile && !pdfDoc) {
+      setIsRestoringSession(false);
       loadDocument(initialFile);
     }
   }, [initialFile, pdfDoc, loadDocument]);
+
+  // Auto-restore previously opened PDF + edits across browser reloads
+  useEffect(() => {
+    if (initialFile || pdfDoc || file) {
+      setIsRestoringSession(false);
+      return;
+    }
+    let cancelled = false;
+
+    (async () => {
+      try {
+        const saved = await loadToolSession('edit-pdf');
+        if (cancelled || !saved || saved.files.length === 0) return;
+        const restoredFile = saved.files[0]!;
+        const bytes = saved.rawPrimaryBytes || new Uint8Array(await restoredFile.arrayBuffer());
+        if (saved.editorState) {
+          const restoredObjs = saved.editorState.objects || [];
+          const restoredCE =
+            saved.editorState.contentEdits || { modifiedTexts: {}, modifiedImages: {} };
+          objectsRef.current = restoredObjs;
+          contentEditsRef.current = restoredCE;
+          setObjects(restoredObjs);
+          setContentEdits(restoredCE);
+          if (saved.editorState.currentPage && saved.editorState.currentPage >= 1) {
+            setCurrentPage(saved.editorState.currentPage);
+          }
+          if (saved.editorState.zoom) {
+            setZoom(saved.editorState.zoom);
+          }
+        }
+        await loadDocumentFromBytes(bytes, restoredFile.name, true);
+      } finally {
+        if (!cancelled) setIsRestoringSession(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [initialFile, pdfDoc, file, loadDocumentFromBytes]);
+
+  // Auto-save open document & editor annotations to local IndexedDB across refreshes
+  useEffect(() => {
+    if (!file || !originalBytesRef.current) return;
+    const timer = window.setTimeout(() => {
+      void saveToolSession('edit-pdf', [file], {
+        rawPrimaryBytes: originalBytesRef.current,
+        editorState: {
+          objects,
+          contentEdits,
+          currentPage,
+          zoom,
+        },
+      });
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [file, objects, contentEdits, currentPage, zoom]);
+
+  const handleBackToTools = useCallback(() => {
+    void clearToolSession('edit-pdf');
+    onBack();
+  }, [onBack]);
 
   // Clean up PDF resources on unmount
   useEffect(() => {
@@ -251,17 +356,6 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
     Object.keys(contentEdits.modifiedTexts).length > 0 ||
     Object.keys(contentEdits.modifiedImages).length > 0;
   const hasEdits = objects.length > 0 || hasContentEdits;
-
-  useEffect(() => {
-    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (hasEdits) {
-        e.preventDefault();
-        e.returnValue = '';
-      }
-    };
-    window.addEventListener('beforeunload', handleBeforeUnload);
-    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
-  }, [hasEdits]);
 
   // History Helper: Commit compact delta command to Undo stack
   const commitToHistory = useCallback(
@@ -309,20 +403,46 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
     setContentEdits(reapplied.contentEdits);
   }, [future, objects, contentEdits]);
 
-  // Phase 2: Update existing text
+  // Phase 2: Update existing text (optionally defer history commit during typing until blur)
   const handleUpdateExistingText = useCallback(
-    (updated: ExistingTextItem) => {
+    (updated: ExistingTextItem, commit: boolean = true) => {
+      if (!commit && !interactionStartContentRef.current) {
+        interactionStartContentRef.current = contentEditsRef.current;
+      }
       const nextEdits: ContentEditState = {
-        ...contentEdits,
+        ...contentEditsRef.current,
         modifiedTexts: {
-          ...contentEdits.modifiedTexts,
+          ...contentEditsRef.current.modifiedTexts,
           [updated.id]: updated,
         },
       };
-      commitToHistory(objects, nextEdits);
+      if (commit) {
+        interactionStartContentRef.current = null;
+        commitToHistory(objectsRef.current, nextEdits);
+      } else {
+        setContentEdits(nextEdits);
+      }
     },
-    [commitToHistory, contentEdits, objects]
+    [commitToHistory]
   );
+
+  const handleFlushExistingTextHistory = useCallback(() => {
+    const startContent = interactionStartContentRef.current;
+    if (!startContent) return;
+    interactionStartContentRef.current = null;
+    const cmd = createDeltaCommand(
+      { objects: objectsRef.current, contentEdits: startContent },
+      { objects: objectsRef.current, contentEdits: contentEditsRef.current }
+    );
+    if (!cmd) return;
+    setPast((prevPast) => {
+      const updated = [...prevPast, cmd];
+      return updated.length > MAX_HISTORY_LENGTH
+        ? updated.slice(updated.length - MAX_HISTORY_LENGTH)
+        : updated;
+    });
+    setFuture([]);
+  }, []);
 
   // Phase 2: Delete existing text
   const handleDeleteExistingText = useCallback(
@@ -432,13 +552,36 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
     [commitToHistory, contentEdits, existingImages, objects]
   );
 
-  // Find & Replace
-  const handleFind = useCallback(
-    (query: string, caseSensitive: boolean): number => {
+  // Revert a single modified/deleted existing text item back to original PDF stream
+  const handleRevertExistingText = useCallback(
+    (id: string) => {
+      if (!contentEdits.modifiedTexts[id]) return;
+      const nextTexts = { ...contentEdits.modifiedTexts };
+      delete nextTexts[id];
+      commitToHistory(objects, { ...contentEdits, modifiedTexts: nextTexts });
+    },
+    [commitToHistory, contentEdits, objects]
+  );
+
+  // Revert a single modified/deleted existing image back to original PDF stream
+  const handleRevertExistingImage = useCallback(
+    (id: string) => {
+      if (!contentEdits.modifiedImages[id]) return;
+      const nextImages = { ...contentEdits.modifiedImages };
+      delete nextImages[id];
+      commitToHistory(objects, { ...contentEdits, modifiedImages: nextImages });
+    },
+    [commitToHistory, contentEdits, objects]
+  );
+
+  // Find & Replace (optionally against a fresh ContentEditState override to avoid stale closure)
+  const runFindWithState = useCallback(
+    (query: string, caseSensitive: boolean, stateOverride?: ContentEditState): number => {
+      const editsState = stateOverride || contentEditsRef.current;
       const allTexts: ExistingTextItem[] = [];
       Object.values(existingTexts).forEach((list) => {
         list.forEach((t) => {
-          const live = contentEdits.modifiedTexts[t.id] || t;
+          const live = editsState.modifiedTexts[t.id] || t;
           allTexts.push(live);
         });
       });
@@ -452,7 +595,14 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
       }
       return matches.length;
     },
-    [contentEdits, existingTexts]
+    [existingTexts]
+  );
+
+  const handleFind = useCallback(
+    (query: string, caseSensitive: boolean): number => {
+      return runFindWithState(query, caseSensitive);
+    },
+    [runFindWithState]
   );
 
   const handleNextMatch = () => {
@@ -487,8 +637,15 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
       isModified: true,
     };
 
-    handleUpdateExistingText(updatedItem);
-    handleFind(query, caseSensitive);
+    const nextEdits: ContentEditState = {
+      ...contentEditsRef.current,
+      modifiedTexts: {
+        ...contentEditsRef.current.modifiedTexts,
+        [updatedItem.id]: updatedItem,
+      },
+    };
+    commitToHistory(objectsRef.current, nextEdits);
+    runFindWithState(query, caseSensitive, nextEdits);
   };
 
   const handleReplaceAll = (query: string, replacement: string, caseSensitive: boolean): number => {
@@ -532,11 +689,48 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
     setActiveMode('select');
   }, [commitToHistory, objects]);
 
-  // Update Object
-  const handleUpdateObject = useCallback((updated: EditorObject) => {
-    const updatedList = objects.map((o) => (o.id === updated.id ? updated : o));
-    setObjects(updatedList);
-  }, [objects]);
+  // Begin interactive object mutation (drag, resize, inline typing)
+  const handleBeginObjectInteraction = useCallback(() => {
+    if (!interactionStartObjectsRef.current) {
+      interactionStartObjectsRef.current = objectsRef.current;
+    }
+  }, []);
+
+  // Commit buffered object interaction to Undo history
+  const handleEndObjectInteraction = useCallback(() => {
+    const startObjs = interactionStartObjectsRef.current;
+    if (!startObjs) return;
+    interactionStartObjectsRef.current = null;
+    const cmd = createDeltaCommand(
+      { objects: startObjs, contentEdits: contentEditsRef.current },
+      { objects: objectsRef.current, contentEdits: contentEditsRef.current }
+    );
+    if (!cmd) return;
+    setPast((prevPast) => {
+      const updated = [...prevPast, cmd];
+      return updated.length > MAX_HISTORY_LENGTH
+        ? updated.slice(updated.length - MAX_HISTORY_LENGTH)
+        : updated;
+    });
+    setFuture([]);
+  }, []);
+
+  // Update Object (commit = true for immediate discrete toolbar actions, false during live drag/typing)
+  const handleUpdateObject = useCallback(
+    (updated: EditorObject, commit: boolean = false) => {
+      const updatedList = objectsRef.current.map((o) => (o.id === updated.id ? updated : o));
+      if (commit) {
+        interactionStartObjectsRef.current = null;
+        commitToHistory(updatedList);
+      } else {
+        if (!interactionStartObjectsRef.current) {
+          interactionStartObjectsRef.current = objectsRef.current;
+        }
+        setObjects(updatedList);
+      }
+    },
+    [commitToHistory]
+  );
 
   // Delete Object
   const handleDeleteObject = useCallback((id: string) => {
@@ -562,6 +756,25 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
     commitToHistory([...objects, cloned]);
     setSelectedObjectId(cloned.id);
   }, [commitToHistory, objects]);
+
+  // Reorder Object Layer (Bring to Front / Send to Back)
+  const handleReorderObject = useCallback((id: string, position: 'front' | 'back') => {
+    const target = objects.find((o) => o.id === id);
+    if (!target) return;
+    const remaining = objects.filter((o) => o.id !== id);
+    const reordered = position === 'front' ? [...remaining, target] : [target, ...remaining];
+    commitToHistory(reordered);
+  }, [commitToHistory, objects]);
+
+  // Center Object Horizontally on Page
+  const handleCenterObject = useCallback((id: string) => {
+    const target = objects.find((o) => o.id === id);
+    if (!target) return;
+    const dim = pageDimensions.find((d) => d.pageNumber === target.pageNumber);
+    if (!dim) return;
+    const nextX = Math.max(0, Math.round((dim.width - target.width) / 2));
+    commitToHistory(objects.map((o) => (o.id === id ? { ...o, x: nextX } : o)));
+  }, [commitToHistory, objects, pageDimensions]);
 
   // Insert Image
   const handleInsertImage = useCallback((imageFile: File) => {
@@ -624,6 +837,258 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
       setSelectedExistingImageId(null);
     }
   };
+
+  // Lazy-render missing sidebar thumbnails around currentPage for documents > 10 pages
+  useEffect(() => {
+    if (!pdfDoc || pageDimensions.length === 0) return;
+    let cancelled = false;
+    const startPage = Math.max(1, currentPage - 2);
+    const endPage = Math.min(pageDimensions.length, currentPage + 6);
+    const missing: number[] = [];
+    for (let p = startPage; p <= endPage; p++) {
+      if (!pageThumbnails[p]) missing.push(p);
+    }
+    if (missing.length === 0) return;
+
+    (async () => {
+      for (const p of missing) {
+        if (cancelled) break;
+        try {
+          const url = await renderPageToDataUrl(pdfDoc, p, 0.25);
+          if (!cancelled) {
+            setPageThumbnails((prev) => (prev[p] ? prev : { ...prev, [p]: url }));
+          }
+        } catch {
+          // Ignore thumbnail race error
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [pdfDoc, currentPage, pageDimensions.length, pageThumbnails]);
+
+  // Build live edited thumbnail preview for Before/After comparison when modal opens
+  useEffect(() => {
+    if (!isBeforeAfterOpen || !pdfDoc) {
+      setEditedPreviewUrl(undefined);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      try {
+        const previewScale = 0.75;
+        const tempCanvas = document.createElement('canvas');
+        const page = await pdfDoc.getPage(currentPage);
+        const vp = page.getViewport({ scale: previewScale });
+        tempCanvas.width = Math.max(1, Math.floor(vp.width));
+        tempCanvas.height = Math.max(1, Math.floor(vp.height));
+        const ctx = tempCanvas.getContext('2d');
+        if (!ctx) return;
+        await page.render({ canvasContext: ctx, viewport: vp }).promise;
+
+        // Overlay modified/deleted existing text previews
+        for (const t of existingTexts[currentPage] || []) {
+          const live = contentEdits.modifiedTexts[t.id];
+          if (!live) continue;
+          ctx.save();
+          if (live.isDeleted) {
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(t.x * previewScale, t.y * previewScale, t.width * previewScale, t.height * previewScale);
+          } else if (live.isModified) {
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(t.x * previewScale, t.y * previewScale, t.width * previewScale, t.height * previewScale);
+            ctx.fillStyle = live.color || '#000000';
+            ctx.font = `${live.isItalic ? 'italic ' : ''}${live.isBold ? 'bold ' : ''}${(live.fontSize || 12) * previewScale}px sans-serif`;
+            ctx.textBaseline = 'top';
+            ctx.fillText(live.text, t.x * previewScale, t.y * previewScale);
+          }
+          ctx.restore();
+        }
+
+        // Overlay modified/deleted existing image previews
+        for (const imgItem of existingImages[currentPage] || []) {
+          const liveImg = contentEdits.modifiedImages[imgItem.id];
+          if (!liveImg) continue;
+          ctx.save();
+          if (liveImg.isDeleted) {
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(
+              imgItem.x * previewScale,
+              imgItem.y * previewScale,
+              imgItem.width * previewScale,
+              imgItem.height * previewScale
+            );
+          } else if (liveImg.replacementDataUrl) {
+            const replImg = new Image();
+            await new Promise<void>((resolve) => {
+              replImg.onload = () => resolve();
+              replImg.onerror = () => resolve();
+              replImg.src = liveImg.replacementDataUrl!;
+            });
+            ctx.drawImage(
+              replImg,
+              imgItem.x * previewScale,
+              imgItem.y * previewScale,
+              imgItem.width * previewScale,
+              imgItem.height * previewScale
+            );
+          }
+          ctx.restore();
+        }
+
+        // Overlay canvas objects on currentPage
+        for (const obj of objects) {
+          if (obj.pageNumber !== currentPage) continue;
+          ctx.save();
+          ctx.globalAlpha = obj.opacity ?? 1;
+          const ox = obj.x * previewScale;
+          const oy = obj.y * previewScale;
+          const ow = obj.width * previewScale;
+          const oh = obj.height * previewScale;
+
+          if (obj.type === 'highlight') {
+            ctx.fillStyle = obj.color || '#ffeb3b';
+            ctx.fillRect(ox, oy, ow, oh);
+          } else if (obj.type === 'redaction') {
+            ctx.fillStyle = '#000000';
+            ctx.fillRect(ox, oy, ow, oh);
+          } else if (obj.type === 'rectangle') {
+            if (obj.fillColor && obj.fillColor !== 'transparent') {
+              ctx.fillStyle = obj.fillColor;
+              ctx.fillRect(ox, oy, ow, oh);
+            }
+            ctx.strokeStyle = obj.strokeColor;
+            ctx.lineWidth = Math.max(1, obj.strokeWidth * previewScale);
+            ctx.strokeRect(ox, oy, ow, oh);
+          } else if (obj.type === 'circle') {
+            ctx.beginPath();
+            ctx.ellipse(ox + ow / 2, oy + oh / 2, ow / 2, oh / 2, 0, 0, Math.PI * 2);
+            if (obj.fillColor && obj.fillColor !== 'transparent') {
+              ctx.fillStyle = obj.fillColor;
+              ctx.fill();
+            }
+            ctx.strokeStyle = obj.strokeColor;
+            ctx.lineWidth = Math.max(1, obj.strokeWidth * previewScale);
+            ctx.stroke();
+          } else if (obj.type === 'line' || obj.type === 'arrow') {
+            ctx.strokeStyle = obj.strokeColor;
+            ctx.lineWidth = Math.max(1, obj.strokeWidth * previewScale);
+            ctx.beginPath();
+            ctx.moveTo(ox, oy);
+            ctx.lineTo(ox + ow, oy + oh);
+            ctx.stroke();
+          } else if (obj.type === 'whiteout') {
+            ctx.fillStyle = obj.color || '#ffffff';
+            ctx.fillRect(ox, oy, ow, oh);
+          } else if (obj.type === 'underline') {
+            ctx.strokeStyle = obj.strokeColor;
+            ctx.lineWidth = Math.max(1, obj.strokeWidth * previewScale);
+            ctx.beginPath();
+            ctx.moveTo(ox, oy + oh - 1);
+            ctx.lineTo(ox + ow, oy + oh - 1);
+            ctx.stroke();
+          } else if (obj.type === 'strikethrough') {
+            ctx.strokeStyle = obj.strokeColor;
+            ctx.lineWidth = Math.max(1, obj.strokeWidth * previewScale);
+            ctx.beginPath();
+            ctx.moveTo(ox, oy + oh / 2);
+            ctx.lineTo(ox + ow, oy + oh / 2);
+            ctx.stroke();
+          } else if (obj.type === 'symbol') {
+            ctx.strokeStyle = obj.color;
+            ctx.fillStyle = obj.color;
+            ctx.lineWidth = Math.max(1.5, Math.min(ow, oh) * 0.14);
+            if (obj.symbol === 'check') {
+              ctx.beginPath();
+              ctx.moveTo(ox + ow * 0.16, oy + oh * 0.52);
+              ctx.lineTo(ox + ow * 0.4, oy + oh * 0.78);
+              ctx.lineTo(ox + ow * 0.86, oy + oh * 0.2);
+              ctx.stroke();
+            } else if (obj.symbol === 'cross') {
+              ctx.beginPath();
+              ctx.moveTo(ox + ow * 0.2, oy + oh * 0.2);
+              ctx.lineTo(ox + ow * 0.8, oy + oh * 0.8);
+              ctx.moveTo(ox + ow * 0.2, oy + oh * 0.8);
+              ctx.lineTo(ox + ow * 0.8, oy + oh * 0.2);
+              ctx.stroke();
+            } else {
+              ctx.beginPath();
+              ctx.arc(ox + ow / 2, oy + oh / 2, Math.min(ow, oh) * 0.34, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          } else if (obj.type === 'link') {
+            ctx.strokeStyle = obj.borderColor || '#1a73e8';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(ox, oy, ow, oh);
+          } else if (obj.type === 'form-field') {
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(ox, oy, ow, oh);
+            ctx.strokeStyle = '#52525b';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(ox, oy, ow, oh);
+          } else if (obj.type === 'stamp') {
+            ctx.strokeStyle = obj.color || '#137333';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(ox, oy, ow, oh);
+            ctx.fillStyle = obj.color || '#137333';
+            ctx.font = `bold ${Math.max(8, Math.round(oh * 0.44))}px sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText((obj.label || 'APPROVED').toUpperCase(), ox + ow / 2, oy + oh / 2);
+          } else if (obj.type === 'drawing' && obj.points.length > 1) {
+            ctx.strokeStyle = obj.strokeColor;
+            ctx.lineWidth = Math.max(1, obj.strokeWidth * previewScale);
+            ctx.beginPath();
+            obj.points.forEach((pt, idx) => {
+              if (idx === 0) ctx.moveTo(pt.x * previewScale, pt.y * previewScale);
+              else ctx.lineTo(pt.x * previewScale, pt.y * previewScale);
+            });
+            ctx.stroke();
+          } else if (obj.type === 'text') {
+            if (obj.backgroundColor && obj.backgroundColor !== 'transparent') {
+              ctx.fillStyle = obj.backgroundColor;
+              ctx.fillRect(ox, oy, ow, oh);
+            }
+            ctx.fillStyle = obj.color || '#202124';
+            ctx.font = `${obj.isItalic ? 'italic ' : ''}${obj.isBold ? 'bold ' : ''}${obj.fontSize * previewScale}px sans-serif`;
+            ctx.textBaseline = 'top';
+            obj.text.split('\n').forEach((line, idx) => {
+              ctx.fillText(line, ox, oy + idx * obj.fontSize * (obj.lineHeight || 1.25) * previewScale);
+            });
+          } else if (obj.type === 'note') {
+            ctx.fillStyle = obj.bgColor || '#fef3c7';
+            ctx.fillRect(ox, oy, ow, oh);
+            ctx.fillStyle = '#202124';
+            ctx.font = `${10 * previewScale}px sans-serif`;
+            ctx.fillText(obj.text || '', ox + 4, oy + 14);
+          } else if (obj.type === 'image' || obj.type === 'signature') {
+            const imgEl = new Image();
+            await new Promise<void>((resolve) => {
+              imgEl.onload = () => resolve();
+              imgEl.onerror = () => resolve();
+              imgEl.src = obj.dataUrl;
+            });
+            ctx.drawImage(imgEl, ox, oy, ow, oh);
+          }
+          ctx.restore();
+        }
+
+        if (!cancelled) {
+          setEditedPreviewUrl(tempCanvas.toDataURL('image/png'));
+        }
+        tempCanvas.width = 0;
+        tempCanvas.height = 0;
+      } catch {
+        // Ignore preview error
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isBeforeAfterOpen, pdfDoc, currentPage, objects, contentEdits, existingTexts]);
 
   // Detect if current page is scanned (has low or no embedded text)
   useEffect(() => {
@@ -799,6 +1264,52 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
 
       if (isInput) return;
 
+      // Copy selected object: Ctrl+C or Cmd+C
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && selectedObjectId) {
+        const targetObj = objectsRef.current.find((o) => o.id === selectedObjectId);
+        if (targetObj) {
+          e.preventDefault();
+          clipboardObjectRef.current = { ...targetObj };
+        }
+        return;
+      }
+
+      // Paste object onto active page: Ctrl+V or Cmd+V
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v' && clipboardObjectRef.current) {
+        e.preventDefault();
+        const clip = clipboardObjectRef.current;
+        const pasted: EditorObject = {
+          ...clip,
+          id: `${clip.type}_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+          pageNumber: currentPage,
+          x: clip.pageNumber === currentPage ? clip.x + 14 : clip.x,
+          y: clip.pageNumber === currentPage ? clip.y + 14 : clip.y,
+        };
+        commitToHistory([...objectsRef.current, pasted]);
+        setSelectedObjectId(pasted.id);
+        return;
+      }
+
+      // Arrow-key fine nudging (1pt, or 10pt with Shift)
+      if (
+        selectedObjectId &&
+        ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)
+      ) {
+        const targetObj = objectsRef.current.find((o) => o.id === selectedObjectId);
+        if (targetObj) {
+          e.preventDefault();
+          const step = e.shiftKey ? 10 : 1;
+          const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
+          const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
+          commitToHistory(
+            objectsRef.current.map((o) =>
+              o.id === selectedObjectId ? { ...o, x: Math.max(0, o.x + dx), y: Math.max(0, o.y + dy) } : o
+            )
+          );
+        }
+        return;
+      }
+
       // Delete selected
       if (e.key === 'Delete' || e.key === 'Backspace') {
         if (selectedObjectId) {
@@ -836,6 +1347,8 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [
+    commitToHistory,
+    currentPage,
     handleUndo,
     handleRedo,
     handleDeleteObject,
@@ -914,7 +1427,7 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
       setExportProgressMsg('Flattening interactive form fields into static artwork...');
       const flatBlob = await flattenPdfDocument(bytes);
       const newBuf = await flatBlob.arrayBuffer();
-      await loadDocumentFromBytes(new Uint8Array(newBuf), file?.name);
+      await loadDocumentFromBytes(new Uint8Array(newBuf), file?.name, true);
       setActionToast('Document forms successfully flattened into permanent artwork!');
       setTimeout(() => setActionToast(null), 4000);
     } catch (err: unknown) {
@@ -929,7 +1442,7 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
   // Phase 4: Save Filled AcroForm
   const handleSaveForm = async (newBuffer: ArrayBuffer, flattened: boolean) => {
     const newBytes = new Uint8Array(newBuffer);
-    await loadDocumentFromBytes(newBytes, file?.name);
+    await loadDocumentFromBytes(newBytes, file?.name, true);
     setActionToast(flattened ? 'Form flattened into static artwork!' : 'Form values saved!');
     setTimeout(() => setActionToast(null), 4000);
   };
@@ -937,9 +1450,258 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
   // Phase 4: Save Modified / Sanitized Metadata
   const handleSaveMetadata = async (newBuffer: ArrayBuffer) => {
     const newBytes = new Uint8Array(newBuffer);
-    await loadDocumentFromBytes(newBytes, file?.name);
+    await loadDocumentFromBytes(newBytes, file?.name, true);
     setActionToast('Document metadata updated!');
     setTimeout(() => setActionToast(null), 4000);
+  };
+
+  // Inline Page Management (Rotate, Duplicate, Insert Blank, Delete)
+  const getActivePdfBytes = useCallback((): Uint8Array | null => {
+    if (originalBytesRef.current && originalBytesRef.current.byteLength > 0) {
+      return new Uint8Array(originalBytesRef.current.slice());
+    }
+    if (originalPdfBytes && originalPdfBytes.byteLength > 0) {
+      return new Uint8Array(originalPdfBytes.slice());
+    }
+    if (originalBuffer && originalBuffer.byteLength > 0) {
+      return new Uint8Array(originalBuffer.slice(0));
+    }
+    return null;
+  }, [originalPdfBytes, originalBuffer]);
+
+  const handleRotatePage = async (pageNum: number) => {
+    const bytes = getActivePdfBytes();
+    if (!bytes) return;
+    try {
+      const doc = await PDFDocument.load(bytes, { ignoreEncryption: true });
+      const pg = doc.getPage(pageNum - 1);
+      pg.setRotation(degrees((pg.getRotation().angle + 90) % 360));
+      const nextBytes = await doc.save();
+      await loadDocumentFromBytes(new Uint8Array(nextBytes), file?.name, true);
+      setActionToast(`Rotated page ${pageNum} by 90°`);
+      setTimeout(() => setActionToast(null), 3000);
+    } catch (err: unknown) {
+      setErrorMessage(err instanceof Error ? err.message : 'Failed to rotate page');
+    }
+  };
+
+  const shiftEditsAfterPageInsert = (afterPageNum: number) => {
+    setObjects((prev) =>
+      prev.map((o) => (o.pageNumber > afterPageNum ? { ...o, pageNumber: o.pageNumber + 1 } : o))
+    );
+    setContentEdits((prev) => {
+      const modifiedTexts: typeof prev.modifiedTexts = {};
+      for (const [k, t] of Object.entries(prev.modifiedTexts)) {
+        modifiedTexts[k] =
+          t.pageNumber > afterPageNum ? { ...t, pageNumber: t.pageNumber + 1 } : t;
+      }
+      const modifiedImages: typeof prev.modifiedImages = {};
+      for (const [k, img] of Object.entries(prev.modifiedImages)) {
+        modifiedImages[k] =
+          img.pageNumber > afterPageNum ? { ...img, pageNumber: img.pageNumber + 1 } : img;
+      }
+      return { modifiedTexts, modifiedImages };
+    });
+  };
+
+  const handleDuplicatePage = async (pageNum: number) => {
+    const bytes = getActivePdfBytes();
+    if (!bytes) return;
+    try {
+      const doc = await PDFDocument.load(bytes, { ignoreEncryption: true });
+      const [copied] = await doc.copyPages(doc, [pageNum - 1]);
+      doc.insertPage(pageNum, copied!);
+      shiftEditsAfterPageInsert(pageNum);
+      const nextBytes = await doc.save();
+      await loadDocumentFromBytes(new Uint8Array(nextBytes), file?.name, true);
+      setCurrentPage(pageNum + 1);
+      setActionToast(`Duplicated page ${pageNum}`);
+      setTimeout(() => setActionToast(null), 3000);
+    } catch (err: unknown) {
+      setErrorMessage(err instanceof Error ? err.message : 'Failed to duplicate page');
+    }
+  };
+
+  const handleInsertBlankPage = async (afterPageNum: number) => {
+    const bytes = getActivePdfBytes();
+    if (!bytes) return;
+    try {
+      const doc = await PDFDocument.load(bytes, { ignoreEncryption: true });
+      const refDim = pageDimensions[afterPageNum - 1] || { width: 595, height: 842 };
+      doc.insertPage(afterPageNum, [refDim.width, refDim.height]);
+      shiftEditsAfterPageInsert(afterPageNum);
+      const nextBytes = await doc.save();
+      await loadDocumentFromBytes(new Uint8Array(nextBytes), file?.name, true);
+      setCurrentPage(afterPageNum + 1);
+      setActionToast(`Inserted blank page after page ${afterPageNum}`);
+      setTimeout(() => setActionToast(null), 3000);
+    } catch (err: unknown) {
+      setErrorMessage(err instanceof Error ? err.message : 'Failed to insert blank page');
+    }
+  };
+
+  const handleDeletePageInline = async (pageNum: number) => {
+    if (pageDimensions.length <= 1) return;
+    const bytes = getActivePdfBytes();
+    if (!bytes) return;
+    try {
+      const doc = await PDFDocument.load(bytes, { ignoreEncryption: true });
+      doc.removePage(pageNum - 1);
+      setObjects((prev) =>
+        prev
+          .filter((o) => o.pageNumber !== pageNum)
+          .map((o) => (o.pageNumber > pageNum ? { ...o, pageNumber: o.pageNumber - 1 } : o))
+      );
+      setContentEdits((prev) => {
+        const modifiedTexts: typeof prev.modifiedTexts = {};
+        for (const [k, t] of Object.entries(prev.modifiedTexts)) {
+          if (t.pageNumber !== pageNum) {
+            modifiedTexts[k] = t.pageNumber > pageNum ? { ...t, pageNumber: t.pageNumber - 1 } : t;
+          }
+        }
+        const modifiedImages: typeof prev.modifiedImages = {};
+        for (const [k, img] of Object.entries(prev.modifiedImages)) {
+          if (img.pageNumber !== pageNum) {
+            modifiedImages[k] =
+              img.pageNumber > pageNum ? { ...img, pageNumber: img.pageNumber - 1 } : img;
+          }
+        }
+        return { modifiedTexts, modifiedImages };
+      });
+      setSelectedObjectId(null);
+      setSelectedExistingTextId(null);
+      setSelectedExistingImageId(null);
+      const nextBytes = await doc.save();
+      await loadDocumentFromBytes(new Uint8Array(nextBytes), file?.name, true);
+      setCurrentPage(Math.min(pageNum, pageDimensions.length - 1));
+      setActionToast(`Deleted page ${pageNum}`);
+      setTimeout(() => setActionToast(null), 3000);
+    } catch (err: unknown) {
+      setErrorMessage(err instanceof Error ? err.message : 'Failed to delete page');
+    }
+  };
+
+  const handleMovePage = async (fromPage: number, toPage: number) => {
+    const total = pageDimensions.length;
+    if (fromPage === toPage || fromPage < 1 || toPage < 1 || fromPage > total || toPage > total) {
+      return;
+    }
+    const bytes = getActivePdfBytes();
+    if (!bytes) return;
+    try {
+      const srcDoc = await PDFDocument.load(bytes, { ignoreEncryption: true });
+      const newDoc = await PDFDocument.create();
+      const order = Array.from({ length: total }, (_, i) => i + 1);
+      const [moved] = order.splice(fromPage - 1, 1);
+      order.splice(toPage - 1, 0, moved!);
+
+      const oldToNewPage = new Map<number, number>();
+      order.forEach((oldPageNum, idx) => oldToNewPage.set(oldPageNum, idx + 1));
+
+      const copied = await newDoc.copyPages(
+        srcDoc,
+        order.map((p) => p - 1)
+      );
+      copied.forEach((p) => newDoc.addPage(p));
+
+      setObjects((prev) =>
+        prev.map((o) => ({
+          ...o,
+          pageNumber: oldToNewPage.get(o.pageNumber) || o.pageNumber,
+        }))
+      );
+      setContentEdits((prev) => {
+        const modifiedTexts: typeof prev.modifiedTexts = {};
+        for (const [k, t] of Object.entries(prev.modifiedTexts)) {
+          modifiedTexts[k] = {
+            ...t,
+            pageNumber: oldToNewPage.get(t.pageNumber) || t.pageNumber,
+          };
+        }
+        const modifiedImages: typeof prev.modifiedImages = {};
+        for (const [k, img] of Object.entries(prev.modifiedImages)) {
+          modifiedImages[k] = {
+            ...img,
+            pageNumber: oldToNewPage.get(img.pageNumber) || img.pageNumber,
+          };
+        }
+        return { modifiedTexts, modifiedImages };
+      });
+
+      const nextBytes = await newDoc.save();
+      await loadDocumentFromBytes(new Uint8Array(nextBytes), file?.name, true);
+      setCurrentPage(toPage);
+      setActionToast(`Moved page ${fromPage} to position ${toPage}`);
+      setTimeout(() => setActionToast(null), 3000);
+    } catch (err: unknown) {
+      setErrorMessage(err instanceof Error ? err.message : 'Failed to move page');
+    }
+  };
+
+  const handleApplyCrop = async (insets: CropInsets) => {
+    const bytes = getActivePdfBytes();
+    if (!bytes) return;
+    try {
+      const doc = await PDFDocument.load(bytes, { ignoreEncryption: true });
+      const indices = insets.applyToAll
+        ? Array.from({ length: doc.getPageCount() }, (_, i) => i)
+        : [currentPage - 1];
+      const croppedPageSet = new Set(indices.map((i) => i + 1));
+
+      for (const idx of indices) {
+        const page = doc.getPage(idx);
+        const rot = ((page.getRotation().angle % 360) + 360) % 360;
+        const box = page.getCropBox() || page.getMediaBox();
+
+        let trimLeft = insets.left;
+        let trimBottom = insets.bottom;
+        let trimRight = insets.right;
+        let trimTop = insets.top;
+
+        if (rot === 90) {
+          trimLeft = insets.bottom;
+          trimBottom = insets.right;
+          trimRight = insets.top;
+          trimTop = insets.left;
+        } else if (rot === 180) {
+          trimLeft = insets.right;
+          trimBottom = insets.top;
+          trimRight = insets.left;
+          trimTop = insets.bottom;
+        } else if (rot === 270) {
+          trimLeft = insets.top;
+          trimBottom = insets.left;
+          trimRight = insets.bottom;
+          trimTop = insets.right;
+        }
+
+        const nextW = Math.max(72, box.width - trimLeft - trimRight);
+        const nextH = Math.max(72, box.height - trimBottom - trimTop);
+        const nextX = box.x + trimLeft;
+        const nextY = box.y + trimBottom;
+        page.setCropBox(nextX, nextY, nextW, nextH);
+        page.setMediaBox(nextX, nextY, nextW, nextH);
+      }
+
+      setObjects((prev) =>
+        prev.map((o) =>
+          croppedPageSet.has(o.pageNumber)
+            ? { ...o, x: Math.max(0, o.x - insets.left), y: Math.max(0, o.y - insets.top) }
+            : o
+        )
+      );
+
+      const nextBytes = await doc.save();
+      await loadDocumentFromBytes(new Uint8Array(nextBytes), file?.name, true);
+      setActionToast(
+        insets.applyToAll
+          ? `Cropped all ${doc.getPageCount()} pages`
+          : `Cropped page ${currentPage} margins`
+      );
+      setTimeout(() => setActionToast(null), 3000);
+    } catch (err: unknown) {
+      setErrorMessage(err instanceof Error ? err.message : 'Failed to crop page');
+    }
   };
 
   // Scroll to selected page from sidebar thumbnail
@@ -991,13 +1753,22 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
 
   // 1. Initial State: No document loaded yet
   if (!file || !pdfDoc) {
+    if (isRestoringSession) {
+      return (
+        <div className="editor-upload-screen">
+          <div className="container editor-upload-container" style={{ textAlign: 'center', padding: '4rem 1rem' }}>
+            <p className="editor-upload-description">Restoring previous document session…</p>
+          </div>
+        </div>
+      );
+    }
     return (
       <div className="editor-upload-screen">
         <div className="container editor-upload-container">
           <button
             type="button"
             className="editor-back-link"
-            onClick={onBack}
+            onClick={handleBackToTools}
             aria-label="Back to tools"
           >
             ← Back to PDF Tools
@@ -1006,13 +1777,15 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
           <div className="editor-upload-header">
             <h1 className="editor-upload-title">{tool.name}</h1>
             <p className="editor-upload-description">{tool.description}</p>
-          </div>
+            
+    </div>
 
           {errorMessage && (
             <div className="editor-error-banner" role="alert">
               <AlertCircle size={18} />
               <span>{errorMessage}</span>
-            </div>
+              
+    </div>
           )}
 
           <div className="editor-dropzone-wrapper">
@@ -1022,9 +1795,12 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
                 if (selected.length > 0) loadDocument(selected[0]!);
               }}
             />
-          </div>
-        </div>
-      </div>
+            
+    </div>
+          
+    </div>
+        
+    </div>
     );
   }
 
@@ -1043,7 +1819,7 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
         onFitWidth={handleFitWidth}
         onResetZoom={() => setZoom(1.0)}
         onDownload={handleDownload}
-        onBack={onBack}
+        onBack={handleBackToTools}
         onResetEdits={handleResetEdits}
         isExporting={isExporting}
         hasEdits={hasEdits}
@@ -1054,18 +1830,20 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
         onFlatten={handleFlatten}
         onOpenMetadata={() => setIsMetadataModalOpen(true)}
         onOpenValidation={() => setIsValidationModalOpen(true)}
+        onOpenCropModal={() => setIsCropModalOpen(true)}
       />
 
       {/* Action Success Toast */}
       {actionToast && (
         <div className="editor-toast-success">
           <span>{actionToast}</span>
-        </div>
+          
+    </div>
       )}
 
       {/* Editor Body */}
       <div className="pdf-editor-body">
-        {/* Left Sidebar: Thumbnails & Page Navigation */}
+        {/* Left Sidebar: Thumbnails, Page Navigation & Inline Page Ops */}
         <EditorSidebar
           pageCount={pageDimensions.length}
           currentPage={currentPage}
@@ -1074,50 +1852,66 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
           pageEditsCount={pageEditsCount}
           isCollapsed={isSidebarCollapsed}
           onToggleCollapse={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
+          onRotatePage={handleRotatePage}
+          onDuplicatePage={handleDuplicatePage}
+          onDeletePage={handleDeletePageInline}
+          onInsertBlankPage={handleInsertBlankPage}
+          onMovePage={handleMovePage}
+          onOpenCropModal={() => setIsCropModalOpen(true)}
         />
 
         {/* Center Canvas Area */}
         <div className="editor-center-stage">
-          {/* Floating Tool Selector */}
-          <EditorToolbar
-            activeMode={activeMode}
-            onSelectMode={(mode) => {
-              setActiveMode(mode);
-              if (mode !== 'select') {
-                setSelectedObjectId(null);
-              }
-              if (mode !== 'edit-content') {
-                setSelectedExistingTextId(null);
-                setSelectedExistingImageId(null);
-              }
-            }}
-            onInsertImage={handleInsertImage}
-            onOpenSignatureModal={() => setSignatureModalOpen(true)}
-            onOpenFindReplace={() => setIsFindReplaceOpen(true)}
-            onOpenBeforeAfter={() => setIsBeforeAfterOpen(true)}
-            hasContentModifications={hasContentEdits}
-          />
+          <div className="editor-stage-bars">
+            {/* Floating Tool Selector */}
+            <EditorToolbar
+              activeMode={activeMode}
+              onSelectMode={(mode) => {
+                setActiveMode(mode);
+                if (mode !== 'select') {
+                  setSelectedObjectId(null);
+                }
+                if (mode !== 'edit-content') {
+                  setSelectedExistingTextId(null);
+                  setSelectedExistingImageId(null);
+                }
+              }}
+              onInsertImage={handleInsertImage}
+              onOpenSignatureModal={() => setSignatureModalOpen(true)}
+              onOpenFindReplace={() => setIsFindReplaceOpen(true)}
+              onOpenBeforeAfter={() => setIsBeforeAfterOpen(true)}
+              hasContentModifications={hasContentEdits}
+            />
 
-          {/* Context Property Inspector for Selected Object */}
-          <EditorContextBar
-            selectedObject={selectedObject}
-            onUpdateObject={handleUpdateObject}
-            onDeleteObject={handleDeleteObject}
-            onDuplicateObject={handleDuplicateObject}
-            selectedExistingText={selectedExistingText}
-            onUpdateExistingText={handleUpdateExistingText}
-            onDeleteExistingText={handleDeleteExistingText}
-            selectedExistingImage={selectedExistingImage}
-            onReplaceExistingImage={handleReplaceExistingImage}
-            onDeleteExistingImage={handleDeleteExistingImage}
-          />
+            {/* Context Property Inspector for Selected Object */}
+            <EditorContextBar
+              selectedObject={selectedObject}
+              onUpdateObject={(updated) => handleUpdateObject(updated, true)}
+              onDeleteObject={handleDeleteObject}
+              onDuplicateObject={handleDuplicateObject}
+              onReorderObject={handleReorderObject}
+              onCenterObject={handleCenterObject}
+              selectedExistingText={selectedExistingText}
+              onUpdateExistingText={handleUpdateExistingText}
+              onCommitExistingText={handleFlushExistingTextHistory}
+              onDeleteExistingText={handleDeleteExistingText}
+              onRevertExistingText={handleRevertExistingText}
+              selectedExistingImage={selectedExistingImage}
+              onReplaceExistingImage={handleReplaceExistingImage}
+              onDeleteExistingImage={handleDeleteExistingImage}
+              onRevertExistingImage={handleRevertExistingImage}
+              onEditText={(id) => setEditingTextId(id)}
+            />
+            
+    </div>
 
           {/* Exporting Progress Toast */}
           {isExporting && (
             <div className="editor-export-toast">
               <div className="toast-spinner" />
               <span>{exportProgressMsg || 'Exporting document...'}</span>
-            </div>
+              
+    </div>
           )}
 
           {/* Error Message Toast */}
@@ -1125,7 +1919,8 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
             <div className="editor-toast-error">
               <AlertCircle size={16} />
               <span>{errorMessage}</span>
-            </div>
+              
+    </div>
           )}
 
           {/* Scanned Page Detection Banner (Phase 3) */}
@@ -1136,7 +1931,8 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
                 <span>
                   <strong>Scanned Page:</strong> No selectable text detected. Recognize and edit text with OCR.
                 </span>
-              </div>
+                
+    </div>
               <button
                 type="button"
                 className="scanned-notice-cta"
@@ -1144,7 +1940,8 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
               >
                 Recognize Text (OCR)
               </button>
-            </div>
+              
+    </div>
           )}
 
           {/* Core Page Canvas Stack */}
@@ -1164,7 +1961,11 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
               }
             }}
             onAddObject={handleAddObject}
-            onUpdateObject={handleUpdateObject}
+            onUpdateObject={(updated) => handleUpdateObject(updated, false)}
+            onBeginInteraction={handleBeginObjectInteraction}
+            onEndInteraction={handleEndObjectInteraction}
+            editingTextId={editingTextId}
+            onEditingTextIdChange={setEditingTextId}
             currentPage={currentPage}
             onPageVisible={(pageNum) => setCurrentPage(pageNum)}
             existingTexts={existingTexts}
@@ -1186,9 +1987,13 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
                 setSelectedExistingTextId(null);
               }
             }}
+            onUpdateExistingText={handleUpdateExistingText}
+            onCommitExistingText={handleFlushExistingTextHistory}
           />
-        </div>
-      </div>
+          
+    </div>
+        
+    </div>
 
       {/* Signature Modal */}
       <SignatureModal
@@ -1215,6 +2020,7 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
         isOpen={isBeforeAfterOpen}
         onClose={() => setIsBeforeAfterOpen(false)}
         originalThumbnail={pageThumbnails[currentPage]}
+        editedThumbnail={editedPreviewUrl}
         currentPage={currentPage}
         contentEdits={contentEdits}
         objects={objects}
@@ -1276,6 +2082,17 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
           }
         />
       )}
+
+      {/* Page Crop Modal */}
+      <CropModal
+        isOpen={isCropModalOpen}
+        onClose={() => setIsCropModalOpen(false)}
+        currentPage={currentPage}
+        pageCount={pageDimensions.length}
+        pageDimension={pageDimensions[currentPage - 1]}
+        previewThumbnail={pageThumbnails[currentPage]}
+        onApplyCrop={handleApplyCrop}
+      />
     </div>
   );
 };

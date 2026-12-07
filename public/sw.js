@@ -7,7 +7,7 @@
  * - Cleans outdated version caches cleanly on activation.
  */
 
-const CACHE_VERSION = 'kloudpdf-shell-v5';
+const CACHE_VERSION = 'kloudpdf-shell-v6';
 const SHELL_ASSETS = [
   './',
   './index.html',

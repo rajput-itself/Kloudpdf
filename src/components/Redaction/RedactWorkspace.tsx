@@ -20,6 +20,7 @@ import {
   RedactionResult,
 } from '../../services/pdf/redaction';
 import { downloadBlob } from '../../utils/file';
+import { saveToolSession, loadToolSession, clearToolSession } from '../../utils/sessionStorageDb';
 import './RedactWorkspace.css';
 
 interface RedactWorkspaceProps {
@@ -70,6 +71,7 @@ export const RedactWorkspace: React.FC<RedactWorkspaceProps> = ({
       const buffer = await selectedFile.arrayBuffer();
       const bytes = new Uint8Array(buffer);
       fileBytesRef.current = bytes.slice();
+      void saveToolSession(tool.id, [selectedFile], { rawPrimaryBytes: bytes });
       const pdf = await loadPdfDocument(bytes.slice());
       setPdfDoc(pdf);
       setPageCount(pdf.numPages);
@@ -93,6 +95,20 @@ export const RedactWorkspace: React.FC<RedactWorkspaceProps> = ({
     }
   }, [initialFile, file, handleFileSelected]);
 
+  useEffect(() => {
+    if (initialFile || file) return;
+    let cancelled = false;
+    (async () => {
+      const saved = await loadToolSession(tool.id);
+      if (!cancelled && saved && saved.files[0]) {
+        await handleFileSelected(saved.files[0]);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [tool.id]);
+
   // Render current page onto canvas
   useEffect(() => {
     if (!pdfDoc || !canvasRef.current) return;
@@ -115,8 +131,8 @@ export const RedactWorkspace: React.FC<RedactWorkspaceProps> = ({
 
   const activeDim = pageDimensions[currentPage - 1] || { width: 612, height: 792 };
 
-  // Mouse / Drawing Events
-  const handleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+  // Pointer / Touch / Mouse Drawing Events
+  const beginRedactionDrag = (clientX: number, clientY: number) => {
     if (result) return;
     const stage = stageRef.current;
     if (!stage) return;
@@ -125,15 +141,15 @@ export const RedactWorkspace: React.FC<RedactWorkspaceProps> = ({
     const scaleX = activeDim.width / rect.width;
     const scaleY = activeDim.height / rect.height;
 
-    const startX = (e.clientX - rect.left) * scaleX;
-    const startY = (e.clientY - rect.top) * scaleY;
+    const startX = Math.max(0, Math.min(activeDim.width, (clientX - rect.left) * scaleX));
+    const startY = Math.max(0, Math.min(activeDim.height, (clientY - rect.top) * scaleY));
 
     setIsDrawing(true);
     setDragStart({ x: startX, y: startY });
     setCurrentDragRect({ x: startX, y: startY, width: 0, height: 0 });
   };
 
-  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+  const moveRedactionDrag = (clientX: number, clientY: number) => {
     if (!isDrawing || !dragStart) return;
     const stage = stageRef.current;
     if (!stage) return;
@@ -142,8 +158,8 @@ export const RedactWorkspace: React.FC<RedactWorkspaceProps> = ({
     const scaleX = activeDim.width / rect.width;
     const scaleY = activeDim.height / rect.height;
 
-    const curX = Math.max(0, Math.min(activeDim.width, (e.clientX - rect.left) * scaleX));
-    const curY = Math.max(0, Math.min(activeDim.height, (e.clientY - rect.top) * scaleY));
+    const curX = Math.max(0, Math.min(activeDim.width, (clientX - rect.left) * scaleX));
+    const curY = Math.max(0, Math.min(activeDim.height, (clientY - rect.top) * scaleY));
 
     const x = Math.min(dragStart.x, curX);
     const y = Math.min(dragStart.y, curY);
@@ -151,6 +167,26 @@ export const RedactWorkspace: React.FC<RedactWorkspaceProps> = ({
     const height = Math.abs(curY - dragStart.y);
 
     setCurrentDragRect({ x, y, width, height });
+  };
+
+  const handleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    beginRedactionDrag(e.clientX, e.clientY);
+  };
+
+  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    moveRedactionDrag(e.clientX, e.clientY);
+  };
+
+  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length !== 1) return;
+    const t = e.touches[0]!;
+    beginRedactionDrag(t.clientX, t.clientY);
+  };
+
+  const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (!isDrawing || e.touches.length !== 1) return;
+    const t = e.touches[0]!;
+    moveRedactionDrag(t.clientX, t.clientY);
   };
 
   const handleMouseUp = () => {
@@ -284,6 +320,7 @@ export const RedactWorkspace: React.FC<RedactWorkspaceProps> = ({
               setFile(null);
               setRedactions([]);
               setResult(null);
+              void clearToolSession(tool.id);
             }}
             icon={<RotateCcw size={14} />}
           >
@@ -461,6 +498,9 @@ export const RedactWorkspace: React.FC<RedactWorkspaceProps> = ({
             onMouseDown={handleMouseDown}
             onMouseMove={handleMouseMove}
             onMouseUp={handleMouseUp}
+            onTouchStart={handleTouchStart}
+            onTouchMove={handleTouchMove}
+            onTouchEnd={handleMouseUp}
           >
             <canvas ref={canvasRef} className="redact-rendered-canvas" />
 

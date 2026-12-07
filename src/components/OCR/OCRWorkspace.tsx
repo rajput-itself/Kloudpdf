@@ -24,6 +24,7 @@ import {
 import { loadPdfDocument, renderPageToDataUrl } from '../../services/pdf/render';
 import { downloadBlob } from '../../utils/file';
 import { revokeObjectUrls } from '../../utils/disposableScope';
+import { saveToolSession, loadToolSession, clearToolSession } from '../../utils/sessionStorageDb';
 import './OCRWorkspace.css';
 
 interface OCRWorkspaceProps {
@@ -80,6 +81,7 @@ export const OCRWorkspace: React.FC<OCRWorkspaceProps> = ({
     setResult(null);
     setErrorMessage(null);
     setPageThumbnails({});
+    void saveToolSession(tool.id, [selectedFile]);
 
     const isPdfFile =
       selectedFile.type === 'application/pdf' || selectedFile.name.toLowerCase().endsWith('.pdf');
@@ -124,6 +126,20 @@ export const OCRWorkspace: React.FC<OCRWorkspaceProps> = ({
       handleFileSelected(initialFile);
     }
   }, [initialFile, file, handleFileSelected]);
+
+  useEffect(() => {
+    if (initialFile || file) return;
+    let cancelled = false;
+    (async () => {
+      const saved = await loadToolSession(tool.id);
+      if (!cancelled && saved && saved.files[0]) {
+        await handleFileSelected(saved.files[0]);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [tool.id]);
 
   // Start OCR Recognition
   const handleStartOcr = async () => {
@@ -296,6 +312,7 @@ export const OCRWorkspace: React.FC<OCRWorkspaceProps> = ({
             onClick={() => {
               setFile(null);
               setResult(null);
+              void clearToolSession(tool.id);
             }}
             icon={<RotateCcw size={14} />}
           >

@@ -1,5 +1,16 @@
-import React from 'react';
-import { ChevronLeft, ChevronRight, Layers } from 'lucide-react';
+import React, { useState } from 'react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Layers,
+  RotateCw,
+  Copy,
+  Trash2,
+  FilePlus2,
+  ArrowUp,
+  ArrowDown,
+  Crop,
+} from 'lucide-react';
 import './EditorSidebar.css';
 
 interface EditorSidebarProps {
@@ -10,6 +21,12 @@ interface EditorSidebarProps {
   pageEditsCount: Record<number, number>; // pageNumber -> count of objects
   isCollapsed: boolean;
   onToggleCollapse: () => void;
+  onRotatePage?: (pageNumber: number) => void;
+  onDuplicatePage?: (pageNumber: number) => void;
+  onDeletePage?: (pageNumber: number) => void;
+  onInsertBlankPage?: (afterPageNumber: number) => void;
+  onMovePage?: (fromPage: number, toPage: number) => void;
+  onOpenCropModal?: () => void;
 }
 
 export const EditorSidebar: React.FC<EditorSidebarProps> = ({
@@ -20,7 +37,15 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
   pageEditsCount,
   isCollapsed,
   onToggleCollapse,
+  onRotatePage,
+  onDuplicatePage,
+  onDeletePage,
+  onInsertBlankPage,
+  onMovePage,
+  onOpenCropModal,
 }) => {
+  const [draggedPage, setDraggedPage] = useState<number | null>(null);
+  const [dragOverPage, setDragOverPage] = useState<number | null>(null);
   const pagesArray = Array.from({ length: pageCount }, (_, i) => i + 1);
 
   return (
@@ -66,15 +91,39 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
                 <Layers size={16} className="text-secondary" />
                 <span>Pages ({pageCount})</span>
               </div>
-              <button
-                type="button"
-                className="sidebar-collapse-btn"
-                onClick={onToggleCollapse}
-                title="Collapse Sidebar"
-                aria-label="Collapse Sidebar"
-              >
-                <ChevronLeft size={16} />
-              </button>
+              <div className="sidebar-header-actions">
+                {onOpenCropModal && (
+                  <button
+                    type="button"
+                    className="sidebar-collapse-btn"
+                    onClick={onOpenCropModal}
+                    title="Crop Page Margins"
+                    aria-label="Crop Page Margins"
+                  >
+                    <Crop size={15} />
+                  </button>
+                )}
+                {onInsertBlankPage && (
+                  <button
+                    type="button"
+                    className="sidebar-collapse-btn"
+                    onClick={() => onInsertBlankPage(currentPage)}
+                    title="Insert Blank Page"
+                    aria-label="Insert Blank Page"
+                  >
+                    <FilePlus2 size={15} />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="sidebar-collapse-btn"
+                  onClick={onToggleCollapse}
+                  title="Collapse Sidebar"
+                  aria-label="Collapse Sidebar"
+                >
+                  <ChevronLeft size={16} />
+                </button>
+              </div>
             </div>
 
             <div className="sidebar-thumbnails-list">
@@ -86,7 +135,29 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
                 return (
                   <div
                     key={pageNum}
-                    className={`sidebar-thumb-card ${isActive ? 'active' : ''}`}
+                    className={`sidebar-thumb-card ${isActive ? 'active' : ''} ${dragOverPage === pageNum ? 'drag-over' : ''}`}
+                    draggable={Boolean(onMovePage) && pageCount > 1}
+                    onDragStart={() => setDraggedPage(pageNum)}
+                    onDragOver={(e) => {
+                      if (!onMovePage || draggedPage === null || draggedPage === pageNum) return;
+                      e.preventDefault();
+                      setDragOverPage(pageNum);
+                    }}
+                    onDragLeave={() => {
+                      if (dragOverPage === pageNum) setDragOverPage(null);
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      if (onMovePage && draggedPage !== null && draggedPage !== pageNum) {
+                        onMovePage(draggedPage, pageNum);
+                      }
+                      setDraggedPage(null);
+                      setDragOverPage(null);
+                    }}
+                    onDragEnd={() => {
+                      setDraggedPage(null);
+                      setDragOverPage(null);
+                    }}
                     onClick={() => {
                       onSelectPage(pageNum);
                       // On mobile screens, auto-close the drawer after selecting a page
@@ -124,7 +195,86 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
                         </span>
                       )}
                     </div>
-                    <span className="thumb-label">Page {pageNum}</span>
+                    <div className="thumb-footer-row">
+                      <span className="thumb-label">Page {pageNum}</span>
+                      {(onMovePage || onRotatePage || onDuplicatePage || onDeletePage) && (
+                        <div className="thumb-ops-row">
+                          {onMovePage && pageCount > 1 && (
+                            <>
+                              <button
+                                type="button"
+                                className="thumb-op-btn"
+                                disabled={pageNum === 1}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onMovePage(pageNum, pageNum - 1);
+                                }}
+                                title={`Move Page ${pageNum} Up`}
+                                aria-label={`Move page ${pageNum} up`}
+                              >
+                                <ArrowUp size={11} />
+                              </button>
+                              <button
+                                type="button"
+                                className="thumb-op-btn"
+                                disabled={pageNum === pageCount}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onMovePage(pageNum, pageNum + 1);
+                                }}
+                                title={`Move Page ${pageNum} Down`}
+                                aria-label={`Move page ${pageNum} down`}
+                              >
+                                <ArrowDown size={11} />
+                              </button>
+                            </>
+                          )}
+                          {onRotatePage && (
+                            <button
+                              type="button"
+                              className="thumb-op-btn"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onRotatePage(pageNum);
+                              }}
+                              title={`Rotate Page ${pageNum} 90°`}
+                              aria-label={`Rotate page ${pageNum}`}
+                            >
+                              <RotateCw size={12} />
+                            </button>
+                          )}
+                          {onDuplicatePage && (
+                            <button
+                              type="button"
+                              className="thumb-op-btn"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onDuplicatePage(pageNum);
+                              }}
+                              title={`Duplicate Page ${pageNum}`}
+                              aria-label={`Duplicate page ${pageNum}`}
+                            >
+                              <Copy size={12} />
+                            </button>
+                          )}
+                          {onDeletePage && (
+                            <button
+                              type="button"
+                              className="thumb-op-btn danger"
+                              disabled={pageCount <= 1}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onDeletePage(pageNum);
+                              }}
+                              title={pageCount <= 1 ? 'Cannot delete the only page' : `Delete Page ${pageNum}`}
+                              aria-label={`Delete page ${pageNum}`}
+                            >
+                              <Trash2 size={12} />
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
                   </div>
                 );
               })}

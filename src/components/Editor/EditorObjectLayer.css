@@ -15,6 +15,11 @@
 
 .editor-object-wrapper.selected {
   z-index: 10;
+  touch-action: none;
+}
+
+.editor-object-wrapper.selected .handle {
+  touch-action: none;
 }
 
 .selection-frame {
@@ -40,14 +45,14 @@
   z-index: 12;
 }
 
-/* Touch hit expansion for handles on mobile */
+/* Balanced hit expansion so handles do not swallow small boxes on phone zoom */
 .handle::before {
   content: '';
   position: absolute;
-  top: -10px;
-  left: -10px;
-  right: -10px;
-  bottom: -10px;
+  top: -4px;
+  left: -4px;
+  right: -4px;
+  bottom: -4px;
 }
 
 /* 8 Resize Handle Positions */

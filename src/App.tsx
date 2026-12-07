@@ -5,6 +5,7 @@ import { HomePage } from './pages/Home/HomePage';
 import { Modal } from './components/common/Modal/Modal';
 import { TOOLS } from './config/tools';
 import { ToolId } from './types';
+import { clearToolSession } from './utils/sessionStorageDb';
 import { Loader2 } from 'lucide-react';
 
 const ToolWorkspace = lazy(() =>
@@ -139,6 +140,10 @@ export default function App() {
   };
 
   const handleNavigateHome = () => {
+    if (currentToolId) {
+      void clearToolSession(currentToolId);
+    }
+    setEditorInitialFile(null);
     window.location.hash = '';
     setCurrentToolId(null);
     setIsInvalidRoute(false);
@@ -298,7 +303,7 @@ export default function App() {
                 </div>
               }
             >
-              <ToolWorkspace tool={selectedTool} onBack={handleNavigateHome} />
+              <ToolWorkspace key={selectedTool.id} tool={selectedTool} onBack={handleNavigateHome} />
             </Suspense>
           )
         ) : (

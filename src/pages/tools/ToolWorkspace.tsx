@@ -35,6 +35,7 @@ import { CompletedView } from './CompletedView';
 import { Button } from '../../components/common/Button/Button';
 import { formatBytes, isValidFileType } from '../../utils/file';
 import { revokeObjectUrls } from '../../utils/disposableScope';
+import { saveToolSession, loadToolSession, clearToolSession } from '../../utils/sessionStorageDb';
 import { loadPdfDocument, renderPageToCanvas } from '../../services/pdf/render';
 import { TOOL_HANDLERS } from '../../services/tools/toolRegistry';
 
@@ -221,6 +222,25 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({ tool, onBack }) =>
   const addMoreInputRef = useRef<HTMLInputElement>(null);
   const interactiveCanvasRef = useRef<HTMLCanvasElement>(null);
 
+  // Restore any opened file(s) from IndexedDB on browser refresh (StrictMode-safe)
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const saved = await loadToolSession(tool.id);
+      if (cancelled || !saved || saved.files.length === 0) return;
+      await handleFilesSelected(saved.files, true);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [tool.id]);
+
+  // Persist current file list to IndexedDB whenever files change
+  useEffect(() => {
+    if (files.length === 0) return;
+    void saveToolSession(tool.id, files);
+  }, [files, tool.id]);
+
   // Cleanup on unmount or reset
   useEffect(() => {
     return () => {
@@ -336,18 +356,20 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({ tool, onBack }) =>
     }
   };
 
-  const handleFilesSelected = async (newFiles: File[]) => {
+  const handleFilesSelected = async (newFiles: File[], isRestoring = false) => {
     setErrorMessage(null);
     if (newFiles.length === 0) return;
 
     if (tool.acceptMultiple) {
-      const combined = [...files, ...newFiles];
+      const combined = isRestoring ? newFiles : [...files, ...newFiles];
       setFiles(combined);
       setProcessingState('configured');
+      if (!isRestoring) void saveToolSession(tool.id, combined);
     } else {
       const single = newFiles[0]!;
       setFiles([single]);
       setProcessingState('configured');
+      if (!isRestoring) void saveToolSession(tool.id, [single]);
 
       const lowerName = single.name.toLowerCase();
 
@@ -504,10 +526,10 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({ tool, onBack }) =>
   };
 
   // --- Interactive Canvas Drag & Drawing Handlers (Annotate & Redact) ---
-  const handleCanvasMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = (e.clientX - rect.left) / rect.width;
-    const y = (e.clientY - rect.top) / rect.height;
+  const startInteractiveCanvas = (clientX: number, clientY: number, el: HTMLDivElement) => {
+    const rect = el.getBoundingClientRect();
+    const x = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+    const y = Math.max(0, Math.min(1, (clientY - rect.top) / rect.height));
 
     setIsDrawing(true);
     setDragStartCoord({ x, y });
@@ -519,11 +541,11 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({ tool, onBack }) =>
     }
   };
 
-  const handleCanvasMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+  const moveInteractiveCanvas = (clientX: number, clientY: number, el: HTMLDivElement) => {
     if (!isDrawing || !dragStartCoord) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const currentX = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-    const currentY = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+    const rect = el.getBoundingClientRect();
+    const currentX = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+    const currentY = Math.max(0, Math.min(1, (clientY - rect.top) / rect.height));
 
     if (tool.id === 'annotate-pdf' && activeAnnotationTool === 'freehand') {
       setFreehandPoints((prev) => [...prev, { x: currentX, y: currentY }]);
@@ -534,6 +556,26 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({ tool, onBack }) =>
       const h = Math.abs(currentY - dragStartCoord.y);
       setCurrentDragRect({ x, y, w, h });
     }
+  };
+
+  const handleCanvasMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    startInteractiveCanvas(e.clientX, e.clientY, e.currentTarget);
+  };
+
+  const handleCanvasMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    moveInteractiveCanvas(e.clientX, e.clientY, e.currentTarget);
+  };
+
+  const handleCanvasTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length !== 1) return;
+    const t = e.touches[0]!;
+    startInteractiveCanvas(t.clientX, t.clientY, e.currentTarget);
+  };
+
+  const handleCanvasTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (!isDrawing || e.touches.length !== 1) return;
+    const t = e.touches[0]!;
+    moveInteractiveCanvas(t.clientX, t.clientY, e.currentTarget);
   };
 
   const handleCanvasMouseUp = () => {
@@ -668,6 +710,7 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({ tool, onBack }) =>
     setDetectedFormFields([]);
     setFormFieldValues({});
     setDeskewManualAngle(0);
+    void clearToolSession(tool.id);
   };
 
   // Execute PDF / Conversion action via ToolRegistry
@@ -1100,6 +1143,9 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({ tool, onBack }) =>
                         onMouseDown={handleCanvasMouseDown}
                         onMouseMove={handleCanvasMouseMove}
                         onMouseUp={handleCanvasMouseUp}
+                        onTouchStart={handleCanvasTouchStart}
+                        onTouchMove={handleCanvasTouchMove}
+                        onTouchEnd={handleCanvasMouseUp}
                       >
                         <canvas
                           ref={interactiveCanvasRef}

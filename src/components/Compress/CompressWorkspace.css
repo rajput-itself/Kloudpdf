@@ -96,7 +96,15 @@
   line-height: 1.5;
 }
 
-/* Body Split Layout */
+/* Compress PDF Content Area Grid Overflow Prevention */
+.compress-sidebar,
+.compress-content,
+.compress-topbar-left,
+.compress-topbar-right,
+.preview-box {
+  min-width: 0;
+}
+
 .compress-body {
   display: grid;
   grid-template-columns: 360px 1fr;
@@ -417,6 +425,7 @@
 .result-actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: var(--space-3);
   margin-top: 2px;
 }
@@ -587,9 +596,20 @@
   margin: 0;
 }
 
+@media (max-width: 1120px) and (min-width: 961px) {
+  .compress-body {
+    grid-template-columns: 300px 1fr;
+  }
+
+  .compress-content {
+    padding: var(--space-5);
+  }
+}
+
 @media (max-width: 960px) {
   .compress-body {
     grid-template-columns: 1fr;
+    min-height: auto;
   }
 
   .compress-sidebar {
@@ -604,5 +624,64 @@
 
   .preview-canvas-container.mode-compare {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 680px) {
+  .compress-topbar {
+    height: auto;
+    min-height: 52px;
+    padding: 8px 12px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .compress-topbar-left {
+    flex: 1 1 auto;
+    gap: var(--space-2);
+  }
+
+  .compress-doc-title {
+    max-width: 150px;
+  }
+
+  .compress-topbar-right {
+    width: 100%;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+  }
+
+  .compress-metrics-card {
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .metrics-grid {
+    gap: var(--space-4);
+  }
+
+  .canvas-wrapper {
+    padding: var(--space-3);
+    min-height: 260px;
+  }
+
+  .preview-view-toggle {
+    width: 100%;
+  }
+
+  .view-btn {
+    flex: 1;
+    text-align: center;
+    padding: 6px 8px;
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 400px) {
+  .compress-size-pill {
+    display: none;
+  }
+
+  .compress-doc-title {
+    max-width: 130px;
   }
 }

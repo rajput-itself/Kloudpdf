@@ -55,6 +55,12 @@
   color: var(--color-text-secondary);
 }
 
+.sidebar-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
 .sidebar-collapse-btn {
   background: none;
   border: none;
@@ -153,6 +159,15 @@
   padding: 1px 5px;
 }
 
+.thumb-footer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 0 2px;
+  gap: 4px;
+}
+
 .thumb-label {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
@@ -161,9 +176,49 @@
   font-weight: 500;
 }
 
+.thumb-ops-row {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+}
+
+.thumb-op-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs);
+  color: var(--color-text-muted);
+  cursor: pointer;
+  transition: background-color var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.thumb-op-btn:hover:not(:disabled) {
+  background-color: var(--color-bg-card);
+  border-color: var(--color-border);
+  color: var(--color-text-main);
+}
+
+.thumb-op-btn.danger:hover:not(:disabled) {
+  background-color: var(--color-danger-bg);
+  color: var(--color-danger);
+}
+
+.thumb-op-btn:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
 .sidebar-thumb-card.active .thumb-label {
   color: var(--color-primary);
   font-weight: 600;
+}
+
+.sidebar-thumb-card.drag-over {
+  border-top: 2px solid var(--color-primary);
 }
 
 /* Mobile Floating Trigger & Drawer */
