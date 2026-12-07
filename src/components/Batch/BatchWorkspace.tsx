@@ -26,12 +26,20 @@ import {
   Sliders,
   Loader2,
 } from 'lucide-react';
-import { ToolDefinition } from '../../types';
+import { ToolDefinition, ToolId } from '../../types';
 import { Button } from '../common/Button/Button';
+import { ToolSeoSection } from '../SEO/ToolSeoSection';
 import { formatBytes, downloadBlob } from '../../utils/file';
 import { getDeviceCapabilities } from '../../utils/deviceLimits';
 import { saveToolSession, loadToolSession, clearToolSession } from '../../utils/sessionStorageDb';
 import { ingestUserFiles } from '../../services/security/ingestFile';
+import {
+  saveSessionState,
+  loadSessionState,
+  saveWorkspaceFiles,
+  loadWorkspaceFiles,
+  clearWorkspaceFiles,
+} from '../../utils/sessionState';
 import {
   BatchItem,
   BatchProcessingOptions,
@@ -51,17 +59,23 @@ import './BatchWorkspace.css';
 interface BatchWorkspaceProps {
   tool: ToolDefinition;
   onBack: () => void;
+  onSelectTool?: (toolId: ToolId) => void;
 }
 
 export const BatchWorkspace: React.FC<BatchWorkspaceProps> = ({
   tool,
   onBack,
+  onSelectTool,
 }) => {
   const [items, setItems] = useState<BatchItem[]>([]);
-  const [operation, setOperation] = useState<BatchOperationType>('compress');
-  const [config, setConfig] = useState<Record<string, any>>({
-    level: 'recommended',
-  });
+  const [operation, setOperation] = useState<BatchOperationType>(() =>
+    loadSessionState<BatchOperationType>('batch_operation', 'compress')
+  );
+  const [config, setConfig] = useState<Record<string, any>>(() =>
+    loadSessionState<Record<string, any>>('batch_config', {
+      level: 'recommended',
+    })
+  );
 
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
   const [overallProgress, setOverallProgress] = useState<{
@@ -72,7 +86,9 @@ export const BatchWorkspace: React.FC<BatchWorkspaceProps> = ({
 
   // Presets State
   const [presets, setPresets] = useState<BatchPreset[]>([]);
-  const [selectedPresetId, setSelectedPresetId] = useState<string>('');
+  const [selectedPresetId, setSelectedPresetId] = useState<string>(() =>
+    loadSessionState<string>('batch_preset_id', '')
+  );
   const [showSavePresetModal, setShowSavePresetModal] = useState<boolean>(false);
   const [newPresetName, setNewPresetName] = useState<string>('');
   const [newPresetDesc, setNewPresetDesc] = useState<string>('');
@@ -82,7 +98,9 @@ export const BatchWorkspace: React.FC<BatchWorkspaceProps> = ({
 
   const abortControllerRef = useRef<AbortController | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const hasHydratedBatchFilesRef = useRef<boolean>(false);
 
+<<<<<<< HEAD
   // Load Presets & Restore Session Files on Mount
   useEffect(() => {
     const loaded = getBatchPresets();
@@ -125,6 +143,44 @@ export const BatchWorkspace: React.FC<BatchWorkspaceProps> = ({
       items.map((it) => it.file)
     );
   }, [batchFilesKey, tool.id]);
+=======
+  useEffect(() => {
+    saveSessionState('batch_operation', operation);
+  }, [operation]);
+
+  useEffect(() => {
+    const { password: _p, userPassword: _u, ownerPassword: _o, ...safeConfig } = config;
+    saveSessionState('batch_config', safeConfig);
+  }, [config]);
+
+  useEffect(() => {
+    saveSessionState('batch_preset_id', selectedPresetId);
+  }, [selectedPresetId]);
+
+  useEffect(() => {
+    if (!hasHydratedBatchFilesRef.current) return;
+    if (items.length === 0) {
+      void clearWorkspaceFiles('batch');
+    } else {
+      void saveWorkspaceFiles(
+        'batch',
+        items.map((item) => item.file)
+      );
+    }
+  }, [items]);
+
+  // Load Presets and restore queued files on Mount
+  useEffect(() => {
+    const loaded = getBatchPresets();
+    setPresets(loaded);
+    loadWorkspaceFiles('batch').then(async (savedFiles) => {
+      if (savedFiles.length > 0) {
+        await handleAddFiles(savedFiles);
+      }
+      hasHydratedBatchFilesRef.current = true;
+    });
+  }, []);
+>>>>>>> origin/main
 
   // Handle Preset Selection
   const handleSelectPreset = (presetId: string) => {
@@ -887,6 +943,10 @@ export const BatchWorkspace: React.FC<BatchWorkspaceProps> = ({
           )}
         </main>
       </div>
+
+      {items.length === 0 && onSelectTool && (
+        <ToolSeoSection toolId={tool.id} onSelectTool={onSelectTool} />
+      )}
 
       {/* Save Preset Modal */}
       {showSavePresetModal && (

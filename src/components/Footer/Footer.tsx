@@ -3,6 +3,7 @@ import './Footer.css';
 
 interface FooterProps {
   onNavigateHome: () => void;
+  onNavigatePath?: (path: string) => void;
   onOpenPrivacy?: () => void;
   onOpenTerms?: () => void;
   onOpenAbout?: () => void;
@@ -12,6 +13,7 @@ interface FooterProps {
 
 export const Footer: React.FC<FooterProps> = ({
   onNavigateHome,
+  onNavigatePath,
   onOpenPrivacy,
   onOpenTerms,
   onOpenAbout,
@@ -52,15 +54,26 @@ export const Footer: React.FC<FooterProps> = ({
             <p className="footer-brand-privacy-note">
               Client-side PDF processing. Your documents never leave your browser.
             </p>
+            <p className="footer-parent-attribution">
+              A product by{' '}
+              <a
+                href="https://aaprin.com"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="footer-parent-link"
+              >
+                Aaprin
+              </a>
+            </p>
           </div>
 
           <div className="footer-links-group">
             <div className="footer-nav-col">
-              <h4 className="footer-heading">Platform</h4>
+              <h2 className="footer-heading">Platform</h2>
               <ul className="footer-list">
                 <li>
                   <a
-                    href="#tools"
+                    href="/#tools-section"
                     onClick={(e) => {
                       e.preventDefault();
                       onNavigateHome();
@@ -73,22 +86,30 @@ export const Footer: React.FC<FooterProps> = ({
                   </a>
                 </li>
                 <li>
-                  <button
-                    type="button"
-                    className="footer-link-btn"
-                    onClick={onOpenAbout}
+                  <a
+                    href="/about/"
+                    onClick={(e) => {
+                      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                      e.preventDefault();
+                      if (onNavigatePath) onNavigatePath('/about/');
+                      else onOpenAbout?.();
+                    }}
                   >
                     About KloudPDF
-                  </button>
+                  </a>
                 </li>
                 <li>
-                  <button
-                    type="button"
-                    className="footer-link-btn"
-                    onClick={onOpenContact}
+                  <a
+                    href="/contact/"
+                    onClick={(e) => {
+                      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                      e.preventDefault();
+                      if (onNavigatePath) onNavigatePath('/contact/');
+                      else onOpenContact?.();
+                    }}
                   >
-                    Contact & Feedback
-                  </button>
+                    Contact &amp; Feedback
+                  </a>
                 </li>
                 {onOpenFaq && (
                   <li>
@@ -97,7 +118,7 @@ export const Footer: React.FC<FooterProps> = ({
                       className="footer-link-btn"
                       onClick={onOpenFaq}
                     >
-                      FAQ & Capabilities
+                      FAQ &amp; Capabilities
                     </button>
                   </li>
                 )}
@@ -105,25 +126,33 @@ export const Footer: React.FC<FooterProps> = ({
             </div>
 
             <div className="footer-nav-col">
-              <h4 className="footer-heading">Legal & Privacy</h4>
+              <h2 className="footer-heading">Legal &amp; Privacy</h2>
               <ul className="footer-list">
                 <li>
-                  <button
-                    type="button"
-                    className="footer-link-btn"
-                    onClick={onOpenPrivacy}
+                  <a
+                    href="/privacy/"
+                    onClick={(e) => {
+                      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                      e.preventDefault();
+                      if (onNavigatePath) onNavigatePath('/privacy/');
+                      else onOpenPrivacy?.();
+                    }}
                   >
                     Privacy Policy
-                  </button>
+                  </a>
                 </li>
                 <li>
-                  <button
-                    type="button"
-                    className="footer-link-btn"
-                    onClick={onOpenTerms}
+                  <a
+                    href="/terms/"
+                    onClick={(e) => {
+                      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                      e.preventDefault();
+                      if (onNavigatePath) onNavigatePath('/terms/');
+                      else onOpenTerms?.();
+                    }}
                   >
                     Terms of Service
-                  </button>
+                  </a>
                 </li>
               </ul>
             </div>
@@ -132,7 +161,7 @@ export const Footer: React.FC<FooterProps> = ({
 
         <div className="footer-bottom">
           <p className="footer-copyright">
-            &copy; {currentYear} KloudPDF. All rights reserved. Built with privacy in mind.
+            &copy; {currentYear} Aaprin Technologies and Solution LLP. All rights reserved. KloudPDF &mdash; Built with privacy in mind.
           </p>
           <p className="footer-tech-note">
             100% Client-Side Processing

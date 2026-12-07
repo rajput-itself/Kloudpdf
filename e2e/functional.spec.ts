@@ -17,7 +17,7 @@ test.describe('KloudPDF End-to-End Functional & Security Tests', () => {
     // Quick Search filter
     const searchInput = page.getByLabel('Search PDF tools');
     await searchInput.fill('Compress');
-    await expect(page.getByRole('button', { name: /Compress PDF/i })).toBeVisible();
+    await expect(page.getByRole('link', { name: /Compress PDF/i })).toBeVisible();
     await searchInput.fill('');
 
     // FAQ modal check (footer button is visible on both desktop and mobile viewports)
@@ -44,10 +44,11 @@ test.describe('KloudPDF End-to-End Functional & Security Tests', () => {
       await page.locator('.header-actions').getByLabel(/Switch to light theme/i).click();
     }
 
-    // Invalid route 404 check
-    await page.goto('/#/non-existent-route-xyz');
+    // Invalid route 404 check (HTTP 404 from static server + clean navigation home)
+    const notFoundResp = await page.goto('/non-existent-route-xyz');
+    expect(notFoundResp?.status()).toBe(404);
     await expect(page.getByRole('heading', { name: /404/i })).toBeVisible();
-    await page.getByRole('button', { name: /Return to All PDF Tools/i }).click();
+    await page.getByRole('link', { name: /Return to All PDF Tools/i }).click();
     await expect(page.getByRole('heading', { name: /Every PDF tool, private by default/i })).toBeVisible();
   });
 
@@ -173,7 +174,7 @@ test.describe('KloudPDF End-to-End Functional & Security Tests', () => {
 
   test('PDF to Word produces valid .docx download', async ({ page }) => {
     const pdf = await createSyntheticPdf(1, 'WordExportHeading');
-    await page.goto('/#/pdf-to-word');
+    await page.goto('/pdf-to-word/');
 
     await page.locator('input[type="file"]').setInputFiles({
       name: 'convert.pdf',
@@ -193,7 +194,7 @@ test.describe('KloudPDF End-to-End Functional & Security Tests', () => {
   });
 
   test('Security: rejects spoofed .pdf extension with invalid magic bytes', async ({ page }) => {
-    await page.goto('/#/rotate');
+    await page.goto('/rotate/');
     const fakePdf = Buffer.from('<script>alert("xss")</script>');
 
     await page.locator('input[type="file"]').setInputFiles({
@@ -203,5 +204,58 @@ test.describe('KloudPDF End-to-End Functional & Security Tests', () => {
     });
 
     await expect(page.getByRole('alert')).toContainText(/valid PDF header/i);
+  });
+
+  test('Session persistence: Homepage scroll position and search query survive page reload', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('.tool-card').first()).toBeVisible();
+
+    await page.evaluate(() => window.scrollTo(0, 620));
+    await page.waitForTimeout(200);
+
+    await page.reload({ waitUntil: 'networkidle' });
+    await expect(page.locator('.tool-card').first()).toBeVisible();
+
+    await expect
+      .poll(async () => page.evaluate(() => window.scrollY), { timeout: 5_000 })
+      .toBeGreaterThanOrEqual(450);
+
+    const searchInput = page.locator('input[placeholder*="Search"]').first();
+    await searchInput.fill('watermark');
+    const matchCount = await page.locator('.tool-card').count();
+    expect(matchCount).toBeGreaterThanOrEqual(1);
+    expect(matchCount).toBeLessThan(10);
+
+    await page.reload({ waitUntil: 'networkidle' });
+    await expect(page.locator('input[placeholder*="Search"]').first()).toHaveValue('watermark');
+    await expect(page.locator('.tool-card')).toHaveCount(matchCount);
+  });
+
+  test('Session persistence: Tool workspace uploaded file and options survive reload and clear on reset', async ({ page }) => {
+    const pdf = await createSyntheticPdf(2, 'SessionPersist');
+    await page.goto('/#/watermark');
+    await expect(page).toHaveURL(/\/watermark\/$/);
+
+    await page.locator('input[type="file"]').setInputFiles({
+      name: 'persisted.pdf',
+      mimeType: 'application/pdf',
+      buffer: pdf,
+    });
+
+    const watermarkInput = page.locator('input.form-input').first();
+    await expect(watermarkInput).toHaveValue('CONFIDENTIAL');
+    await watermarkInput.fill('INTERNAL-REVIEW');
+    await page.waitForTimeout(150);
+
+    await page.reload({ waitUntil: 'networkidle' });
+
+    await expect(page.locator('input.form-input').first()).toHaveValue('INTERNAL-REVIEW', { timeout: 10_000 });
+
+    await page.getByRole('button', { name: /Cancel & Choose Other File/i }).click();
+    await expect(page.locator('input[type="file"]')).toBeAttached();
+
+    await page.reload({ waitUntil: 'networkidle' });
+    await expect(page.locator('input.form-input')).toHaveCount(0);
+    await expect(page.locator('input[type="file"]')).toBeAttached();
   });
 });

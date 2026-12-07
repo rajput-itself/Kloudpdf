@@ -15,12 +15,20 @@ import {
   ArrowRight,
   TrendingDown,
 } from 'lucide-react';
-import { ToolDefinition } from '../../types';
+import { ToolDefinition, ToolId } from '../../types';
 import { Button } from '../common/Button/Button';
 import { FileUpload } from '../FileUpload/FileUpload';
+import { ToolSeoSection } from '../SEO/ToolSeoSection';
 import { formatBytes, downloadBlob } from '../../utils/file';
 import { saveToolSession, loadToolSession, clearToolSession } from '../../utils/sessionStorageDb';
 import { loadPdfDocument, renderPageToCanvas } from '../../services/pdf/render';
+import {
+  saveSessionState,
+  loadSessionState,
+  saveWorkspaceFiles,
+  loadWorkspaceFiles,
+  clearWorkspaceFiles,
+} from '../../utils/sessionState';
 import {
   compressPdfDocument,
   CompressionLevel,
@@ -32,34 +40,82 @@ import './CompressWorkspace.css';
 interface CompressWorkspaceProps {
   tool: ToolDefinition;
   onBack: () => void;
+  onSelectTool?: (toolId: ToolId) => void;
   initialFile?: File;
 }
 
 export const CompressWorkspace: React.FC<CompressWorkspaceProps> = ({
   tool,
   onBack,
+  onSelectTool,
   initialFile,
 }) => {
   const [file, setFile] = useState<File | null>(initialFile || null);
-  const [level, setLevel] = useState<CompressionLevel>('recommended');
+  const [level, setLevel] = useState<CompressionLevel>(() =>
+    loadSessionState<CompressionLevel>('compress_level', 'recommended')
+  );
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
   const [progressText, setProgressText] = useState<string>('');
   const [result, setResult] = useState<CompressionResult | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   // Custom Settings
-  const [customSettings, setCustomSettings] = useState<CustomCompressionSettings>({
-    imageQuality: 0.65,
-    maxImageDimension: 1600,
-    resolutionDpi: 150,
-    convertToGrayscale: false,
-    removeMetadata: true,
-    losslessOptimization: true,
-  });
+  const [customSettings, setCustomSettings] = useState<CustomCompressionSettings>(() =>
+    loadSessionState<CustomCompressionSettings>('compress_customSettings', {
+      imageQuality: 0.65,
+      maxImageDimension: 1600,
+      resolutionDpi: 150,
+      convertToGrayscale: false,
+      removeMetadata: true,
+      losslessOptimization: true,
+    })
+  );
 
-  const [targetSizePreset, setTargetSizePreset] = useState<string>('none');
-  const [customTargetKb, setCustomTargetKb] = useState<string>('');
-  const [activePreviewTab, setActivePreviewTab] = useState<'compare' | 'compressed' | 'original'>('compare');
+  const [targetSizePreset, setTargetSizePreset] = useState<string>(() =>
+    loadSessionState<string>('compress_targetSizePreset', 'none')
+  );
+  const [customTargetKb, setCustomTargetKb] = useState<string>(() =>
+    loadSessionState<string>('compress_customTargetKb', '')
+  );
+  const [activePreviewTab, setActivePreviewTab] = useState<'compare' | 'compressed' | 'original'>(() =>
+    loadSessionState<'compare' | 'compressed' | 'original'>('compress_activePreviewTab', 'compare')
+  );
+
+  useEffect(() => {
+    saveSessionState('compress_level', level);
+  }, [level]);
+
+  useEffect(() => {
+    saveSessionState('compress_customSettings', customSettings);
+  }, [customSettings]);
+
+  useEffect(() => {
+    saveSessionState('compress_targetSizePreset', targetSizePreset);
+  }, [targetSizePreset]);
+
+  useEffect(() => {
+    saveSessionState('compress_customTargetKb', customTargetKb);
+  }, [customTargetKb]);
+
+  useEffect(() => {
+    saveSessionState('compress_activePreviewTab', activePreviewTab);
+  }, [activePreviewTab]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (initialFile) {
+      void saveWorkspaceFiles('compress', [initialFile]);
+      return;
+    }
+    loadWorkspaceFiles('compress').then((saved) => {
+      if (!cancelled && saved[0]) {
+        setFile(saved[0]);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [initialFile]);
 
   // Preview canvas references
   const origCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -191,7 +247,11 @@ export const CompressWorkspace: React.FC<CompressWorkspaceProps> = ({
     setResult(null);
     setError(null);
     fileBytesRef.current = null;
+<<<<<<< HEAD
     void clearToolSession(tool.id);
+=======
+    void clearWorkspaceFiles('compress');
+>>>>>>> origin/main
   };
 
   return (
@@ -209,9 +269,9 @@ export const CompressWorkspace: React.FC<CompressWorkspaceProps> = ({
             Tools
           </Button>
           <div className="compress-doc-info">
-            <h1 className="compress-doc-title">
+            <span className="compress-doc-title">
               {file ? file.name : 'Compress PDF'}
-            </h1>
+            </span>
             {file && (
               <span className="compress-size-pill">
                 {formatBytes(file.size)}
@@ -248,22 +308,26 @@ export const CompressWorkspace: React.FC<CompressWorkspaceProps> = ({
 
       {/* Main Workspace Layout */}
       {!file ? (
-        <div className="compress-upload-container">
-          <div className="compress-hero-box">
-            <h2>Compress PDF</h2>
-            <p>
-              Reduce PDF file size locally inside your browser without uploading files
-            </p>
+        <>
+          <div className="compress-upload-container">
+            <div className="compress-hero-box">
+              <h1>Compress PDF Size Locally</h1>
+              <p>
+                Reduce PDF file size locally inside your browser without uploading files
+              </p>
+            </div>
+            <FileUpload
+              tool={tool}
+              onFilesSelected={(files) => {
+                if (files.length > 0 && files[0]) {
+                  setFile(files[0]);
+                  void saveWorkspaceFiles('compress', [files[0]]);
+                }
+              }}
+            />
           </div>
-          <FileUpload
-            tool={tool}
-            onFilesSelected={(files) => {
-              if (files.length > 0 && files[0]) {
-                setFile(files[0]);
-              }
-            }}
-          />
-        </div>
+          {onSelectTool && <ToolSeoSection toolId={tool.id} onSelectTool={onSelectTool} />}
+        </>
       ) : (
         <div className="compress-body">
           {/* Left Controls Panel */}

@@ -139,6 +139,7 @@
   align-items: center;
   justify-content: flex-start;
   gap: 6px;
+  width: 100%;
   max-width: 100%;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
@@ -148,7 +149,14 @@
 
 @media (min-width: 640px) {
   .category-filter-bar {
+    width: auto;
     justify-content: center;
+  }
+}
+
+@media (max-width: 479px) {
+  .hero-section {
+    padding: var(--space-6) 0 var(--space-5);
   }
 }
 

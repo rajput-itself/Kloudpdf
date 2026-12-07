@@ -7,7 +7,7 @@ import './styles/global.css';
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {
     navigator.serviceWorker
-      .register('./sw.js')
+      .register('/sw.js')
       .then((reg) => {
         reg.addEventListener('updatefound', () => {
           const installing = reg.installing;

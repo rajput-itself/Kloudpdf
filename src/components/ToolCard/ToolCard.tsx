@@ -83,10 +83,16 @@ export const ToolCard: React.FC<ToolCardProps> = ({ tool, onSelect }) => {
   const Icon = ICON_MAP[tool.id] || Files;
 
   return (
-    <button
-      type="button"
+    <a
+      href={`/${tool.id}/`}
       className="tool-card"
-      onClick={() => onSelect(tool.id)}
+      onClick={(e) => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+          return;
+        }
+        e.preventDefault();
+        onSelect(tool.id);
+      }}
     >
       <div className="tool-card-top">
         <div className="tool-card-icon-badge" aria-hidden="true">
@@ -95,6 +101,6 @@ export const ToolCard: React.FC<ToolCardProps> = ({ tool, onSelect }) => {
         <h3 className="tool-card-title">{tool.name}</h3>
       </div>
       <p className="tool-card-desc">{tool.description}</p>
-    </button>
+    </a>
   );
 };

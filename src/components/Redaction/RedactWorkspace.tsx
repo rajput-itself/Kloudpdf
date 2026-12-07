@@ -10,9 +10,10 @@ import {
   Plus,
   X,
 } from 'lucide-react';
-import { ToolDefinition } from '../../types';
+import { ToolDefinition, ToolId } from '../../types';
 import { Button } from '../common/Button/Button';
 import { FileUpload } from '../FileUpload/FileUpload';
+import { ToolSeoSection } from '../SEO/ToolSeoSection';
 import { loadPdfDocument, renderPageToCanvas } from '../../services/pdf/render';
 import {
   applyPermanentRedaction,
@@ -20,12 +21,23 @@ import {
   RedactionResult,
 } from '../../services/pdf/redaction';
 import { downloadBlob } from '../../utils/file';
+<<<<<<< HEAD
 import { saveToolSession, loadToolSession, clearToolSession } from '../../utils/sessionStorageDb';
+=======
+import {
+  saveSessionState,
+  loadSessionState,
+  saveWorkspaceFiles,
+  loadWorkspaceFiles,
+  clearWorkspaceFiles,
+} from '../../utils/sessionState';
+>>>>>>> origin/main
 import './RedactWorkspace.css';
 
 interface RedactWorkspaceProps {
   tool: ToolDefinition;
   onBack: () => void;
+  onSelectTool?: (toolId: ToolId) => void;
   initialFile?: File;
   onOpenInEditor?: (file: File) => void;
 }
@@ -33,15 +45,20 @@ interface RedactWorkspaceProps {
 export const RedactWorkspace: React.FC<RedactWorkspaceProps> = ({
   tool,
   onBack,
+  onSelectTool,
   initialFile,
 }) => {
   const [file, setFile] = useState<File | null>(initialFile || null);
   const [pdfDoc, setPdfDoc] = useState<any | null>(null);
   const fileBytesRef = useRef<Uint8Array | null>(null);
   const [pageCount, setPageCount] = useState<number>(1);
-  const [currentPage, setCurrentPage] = useState<number>(1);
+  const [currentPage, setCurrentPage] = useState<number>(() =>
+    loadSessionState<number>('redact_currentPage', 1)
+  );
   const [pageDimensions, setPageDimensions] = useState<{ width: number; height: number }[]>([]);
-  const [redactions, setRedactions] = useState<RedactionArea[]>([]);
+  const [redactions, setRedactions] = useState<RedactionArea[]>(() =>
+    loadSessionState<RedactionArea[]>('redact_redactions', [])
+  );
 
   // Drawing state
   const [isDrawing, setIsDrawing] = useState<boolean>(false);
@@ -54,12 +71,28 @@ export const RedactWorkspace: React.FC<RedactWorkspaceProps> = ({
   const [result, setResult] = useState<RedactionResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showConfirmModal, setShowConfirmModal] = useState<boolean>(false);
-  const [redactionMode, setRedactionMode] = useState<'raster-guaranteed' | 'auto'>('raster-guaranteed');
+  const [redactionMode, setRedactionMode] = useState<'raster-guaranteed' | 'auto'>(() =>
+    loadSessionState<'raster-guaranteed' | 'auto'>('redact_mode', 'raster-guaranteed')
+  );
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const hasRestoredRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    saveSessionState('redact_currentPage', currentPage);
+  }, [currentPage]);
+
+  useEffect(() => {
+    saveSessionState('redact_redactions', redactions);
+  }, [redactions]);
+
+  useEffect(() => {
+    saveSessionState('redact_mode', redactionMode);
+  }, [redactionMode]);
 
   // Load document
+<<<<<<< HEAD
   const handleFileSelected = useCallback(async (selectedFile: File) => {
     setFile(selectedFile);
     setResult(null);
@@ -81,17 +114,58 @@ export const RedactWorkspace: React.FC<RedactWorkspaceProps> = ({
         const p = await pdf.getPage(i);
         const vp = p.getViewport({ scale: 1 });
         dims.push({ width: vp.width, height: vp.height });
+=======
+  const handleFileSelected = useCallback(
+    async (selectedFile: File, options?: { preserveSession?: boolean }) => {
+      setFile(selectedFile);
+      setResult(null);
+      setError(null);
+      if (!options?.preserveSession) {
+        setRedactions([]);
+        setCurrentPage(1);
+        void saveWorkspaceFiles('redact', [selectedFile]);
+>>>>>>> origin/main
       }
-      setPageDimensions(dims);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to read PDF';
-      setError(`File load error: ${msg}`);
-    }
-  }, []);
+
+      try {
+        const buffer = await selectedFile.arrayBuffer();
+        const bytes = new Uint8Array(buffer);
+        fileBytesRef.current = bytes.slice();
+        const pdf = await loadPdfDocument(bytes.slice());
+        setPdfDoc(pdf);
+        setPageCount(pdf.numPages);
+        if (options?.preserveSession) {
+          setCurrentPage((prev) => Math.max(1, Math.min(prev, pdf.numPages)));
+        }
+
+        const dims: { width: number; height: number }[] = [];
+        for (let i = 1; i <= pdf.numPages; i++) {
+          const p = await pdf.getPage(i);
+          const vp = p.getViewport({ scale: 1 });
+          dims.push({ width: vp.width, height: vp.height });
+        }
+        setPageDimensions(dims);
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : 'Failed to read PDF';
+        setError(`File load error: ${msg}`);
+      }
+    },
+    []
+  );
 
   useEffect(() => {
     if (initialFile && !file) {
+      hasRestoredRef.current = true;
       handleFileSelected(initialFile);
+      return;
+    }
+    if (!hasRestoredRef.current && !file) {
+      hasRestoredRef.current = true;
+      loadWorkspaceFiles('redact').then((saved) => {
+        if (saved[0]) {
+          handleFileSelected(saved[0], { preserveSession: true });
+        }
+      });
     }
   }, [initialFile, file, handleFileSelected]);
 
@@ -289,6 +363,7 @@ export const RedactWorkspace: React.FC<RedactWorkspaceProps> = ({
             </div>
           </div>
         </div>
+        {onSelectTool && <ToolSeoSection toolId={tool.id} onSelectTool={onSelectTool} />}
       </div>
     );
   }
@@ -319,8 +394,13 @@ export const RedactWorkspace: React.FC<RedactWorkspaceProps> = ({
             onClick={() => {
               setFile(null);
               setRedactions([]);
+              setCurrentPage(1);
               setResult(null);
+<<<<<<< HEAD
               void clearToolSession(tool.id);
+=======
+              void clearWorkspaceFiles('redact');
+>>>>>>> origin/main
             }}
             icon={<RotateCcw size={14} />}
           >

@@ -34,13 +34,19 @@
 .batch-topbar-left {
   display: flex;
   align-items: center;
+<<<<<<< HEAD
   gap: var(--space-3);
+=======
+  gap: var(--space-4);
+  min-width: 0;
+>>>>>>> origin/main
 }
 
 .batch-title-box {
   display: flex;
   align-items: center;
   gap: var(--space-3);
+  min-width: 0;
 }
 
 .batch-title {
@@ -606,6 +612,7 @@
     border-right: none;
     border-bottom: 1px solid var(--color-border);
     max-height: none;
+    padding: var(--space-4);
   }
 
   .batch-main {
@@ -613,6 +620,7 @@
   }
 }
 
+<<<<<<< HEAD
 @media (max-width: 600px) {
   .batch-badge {
     display: none;
@@ -622,12 +630,60 @@
     flex-wrap: wrap;
     gap: var(--space-2);
     padding: 10px 12px;
+=======
+@media (max-width: 768px) {
+  .batch-topbar {
+    height: auto;
+    min-height: var(--header-height);
+    padding: var(--space-2) var(--space-3);
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .batch-topbar-left {
+    flex: 1;
+    gap: var(--space-2);
+  }
+
+  .batch-title {
+    font-size: 14px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+@media (max-width: 640px) {
+  .batch-topbar-right {
+    width: 100%;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 560px) {
+  .batch-item-card {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: var(--space-3);
+    padding: var(--space-3);
+  }
+
+  .item-filename {
+    max-width: 100%;
+  }
+
+  .item-error-msg {
+    max-width: 100%;
+    white-space: normal;
+>>>>>>> origin/main
   }
 
   .item-actions {
     width: 100%;
     justify-content: flex-end;
   }
+<<<<<<< HEAD
 
   .progress-top-row {
     flex-wrap: wrap;
@@ -639,4 +695,6 @@
   .operation-tabs {
     grid-template-columns: 1fr;
   }
+=======
+>>>>>>> origin/main
 }

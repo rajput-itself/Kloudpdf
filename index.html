@@ -5,44 +5,85 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>KloudPDF — PDF tools. Made simple.</title>
     <meta name="description" content="KloudPDF — Privacy-first, 100% browser-based PDF tools: edit, compress, merge, split, OCR, redact, convert, and batch process documents locally on your device." />
+    <meta name="application-name" content="KloudPDF" />
+    <meta name="author" content="Aaprin Technologies and Solution LLP" />
+    <meta name="publisher" content="Aaprin Technologies and Solution LLP" />
     <meta name="theme-color" content="#0066ff" />
+    <meta name="robots" content="index, follow" />
     <link rel="canonical" href="https://kloudpdf.com/" />
 
     <!-- Icons & PWA Manifest -->
-    <link rel="icon" type="image/png" sizes="64x64" href="./favicon.png" />
-    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
-    <link rel="apple-touch-icon" href="./icon-192.png" />
-    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/icon-192.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
 
     <!-- Open Graph / Social Sharing Metadata -->
     <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://kloudpdf.com/" />
     <meta property="og:title" content="KloudPDF — Privacy-First Browser PDF Platform" />
     <meta property="og:description" content="Edit, compress, convert, OCR, redact, and batch process PDFs directly inside your browser without uploading files to any server." />
     <meta property="og:site_name" content="KloudPDF" />
+    <meta property="og:image" content="https://kloudpdf.com/icon-512.png" />
     <meta name="twitter:card" content="summary" />
     <meta name="twitter:title" content="KloudPDF — PDF tools. Made simple." />
     <meta name="twitter:description" content="100% client-side PDF toolkit running directly in your browser." />
 
     <!-- Factual Structured Data -->
-    <script type="application/ld+json">
+    <script id="kloudpdf-jsonld" type="application/ld+json">
       {
         "@context": "https://schema.org",
-        "@type": "WebApplication",
-        "name": "KloudPDF",
-        "description": "Browser-based, privacy-first PDF productivity tools executing locally on the user's device without server document uploads.",
-        "applicationCategory": "UtilitiesApplication",
-        "operatingSystem": "Any",
-        "offers": {
-          "@type": "Offer",
-          "price": "0",
-          "priceCurrency": "USD"
-        }
+        "@graph": [
+          {
+            "@type": "Organization",
+            "@id": "https://aaprin.com/#organization",
+            "name": "Aaprin Technologies and Solution LLP",
+            "alternateName": "Aaprin",
+            "url": "https://aaprin.com"
+          },
+          {
+            "@type": "WebSite",
+            "@id": "https://kloudpdf.com/#website",
+            "name": "KloudPDF",
+            "url": "https://kloudpdf.com/",
+            "publisher": {
+              "@id": "https://aaprin.com/#organization"
+            }
+          },
+          {
+            "@type": "WebApplication",
+            "@id": "https://kloudpdf.com/#webapp",
+            "name": "KloudPDF",
+            "url": "https://kloudpdf.com/",
+            "description": "Browser-based, privacy-first PDF productivity tools executing locally on the user's device without server document uploads.",
+            "applicationCategory": "UtilitiesApplication",
+            "operatingSystem": "Any",
+            "isPartOf": {
+              "@id": "https://kloudpdf.com/#website"
+            },
+            "creator": {
+              "@id": "https://aaprin.com/#organization"
+            },
+            "publisher": {
+              "@id": "https://aaprin.com/#organization"
+            },
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "USD"
+            }
+          }
+        ]
       }
     </script>
 
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+    <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" />
+    <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+    <noscript>
+      <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+    </noscript>
   </head>
   <body>
     <div id="root"></div>

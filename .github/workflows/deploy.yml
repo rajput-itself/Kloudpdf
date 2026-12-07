@@ -41,14 +41,30 @@ jobs:
       - name: Run Lint
         run: npm run lint --if-present
 
+      - name: TypeScript Validation
+        run: npx tsc --noEmit
+
+      - name: Run Unit Tests
+        run: npm run test:unit
+
       - name: Build Application
         run: npm run build
+
+      - name: Validate Pre-Rendered SEO, Sitemap, Canonical URLs & Structured Data
+        run: npm run seo:validate
+
+      - name: Install Playwright Chromium
+        run: npx playwright install chromium
+
+      - name: Run Playwright E2E, SEO & Accessibility Gates
+        run: npx playwright test e2e/seo.spec.ts e2e/accessibility.spec.ts e2e/functional.spec.ts --project=desktop-chrome
 
       - name: Upload Build Artifact
         uses: actions/upload-artifact@v6
         with:
           name: kloudpdf-build
           path: dist/
+          include-hidden-files: true
           retention-days: 7
 
   # ==========================================

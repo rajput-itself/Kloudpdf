@@ -4,6 +4,7 @@ import { ToolCard } from '../../components/ToolCard/ToolCard';
 import { PrivacySection } from '../../components/PrivacySection/PrivacySection';
 import { CATEGORIES, TOOLS } from '../../config/tools';
 import { ToolCategory, ToolId } from '../../types';
+import { loadSessionState, saveSessionState } from '../../utils/sessionState';
 import './HomePage.css';
 
 interface HomePageProps {
@@ -11,9 +12,21 @@ interface HomePageProps {
 }
 
 export const HomePage: React.FC<HomePageProps> = ({ onSelectTool }) => {
-  const [selectedCategory, setSelectedCategory] = useState<ToolCategory | 'all'>('all');
-  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState<ToolCategory | 'all'>(() =>
+    loadSessionState<ToolCategory | 'all'>('home_category', 'all')
+  );
+  const [searchQuery, setSearchQuery] = useState(() =>
+    loadSessionState<string>('home_search', '')
+  );
   const searchInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    saveSessionState('home_category', selectedCategory);
+  }, [selectedCategory]);
+
+  useEffect(() => {
+    saveSessionState('home_search', searchQuery);
+  }, [searchQuery]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import * as pdfjsLib from 'pdfjs-dist';
+import type * as pdfjsLib from 'pdfjs-dist';
 import {
   ArrowLeft,
   ArrowUp,
@@ -26,30 +26,42 @@ import {
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react';
-import * as XLSX from 'xlsx';
-import { ToolDefinition, ProcessingState, ProcessedResult, PDFPageInfo } from '../../types';
+import type * as XLSX from 'xlsx';
+import { ToolDefinition, ToolId, ProcessingState, ProcessedResult, PDFPageInfo } from '../../types';
 import { FileUpload } from '../../components/FileUpload/FileUpload';
 import { PDFPageThumbnail } from '../../components/PDFPreview/PDFPageThumbnail';
+import { ToolSeoSection } from '../../components/SEO/ToolSeoSection';
+import { TOOL_SEO } from '../../config/seo';
 import { ProcessingView } from './ProcessingView';
 import { CompletedView } from './CompletedView';
 import { Button } from '../../components/common/Button/Button';
 import { formatBytes, isValidFileType } from '../../utils/file';
 import { revokeObjectUrls } from '../../utils/disposableScope';
+<<<<<<< HEAD
 import { saveToolSession, loadToolSession, clearToolSession } from '../../utils/sessionStorageDb';
+=======
+import { sanitizeHtmlStrict } from '../../utils/fileSecurity';
+import {
+  saveSessionState,
+  loadSessionState,
+  clearSessionState,
+  saveWorkspaceFiles,
+  loadWorkspaceFiles,
+  clearWorkspaceFiles,
+} from '../../utils/sessionState';
+>>>>>>> origin/main
 import { loadPdfDocument, renderPageToCanvas } from '../../services/pdf/render';
 import { TOOL_HANDLERS } from '../../services/tools/toolRegistry';
 
-// Metadata / preview helpers still consumed directly inside ToolWorkspace UI
-import { PageNumberPosition } from '../../services/pdf/pageNumbers';
-import { HtmlPageSize, HtmlOrientation, sanitizeHtml } from '../../services/conversion/htmlToPdf';
-import { renderDocxPreview } from '../../services/conversion/wordToPdf';
-import { parseExcelWorkbook, getSheetHtmlTable } from '../../services/conversion/excelToPdf';
-import { inspectPptx, PptxInspectionResult } from '../../services/conversion/powerpointToPdf';
-import { extractTablesFromPdf, ExtractedPdfTable } from '../../services/conversion/pdfToExcel';
-import { PptxAspectRatio, PptxConversionMode } from '../../services/conversion/pdfToPptx';
-import { AnnotationItem, AnnotationType } from '../../services/pdf/annotations';
-import { inspectPdfForm, DetectedFormField } from '../../services/pdf/forms';
-import { analyzePdfBlankPages, PageBlankAnalysis } from '../../services/pdf/blankPageDetection';
+// Type-only metadata imports; heavy conversion engines load dynamically per tool
+import type { PageNumberPosition } from '../../services/pdf/pageNumbers';
+import type { HtmlPageSize, HtmlOrientation } from '../../services/conversion/htmlToPdf';
+import type { PptxInspectionResult } from '../../services/conversion/powerpointToPdf';
+import type { ExtractedPdfTable } from '../../services/conversion/pdfToExcel';
+import type { PptxAspectRatio, PptxConversionMode } from '../../services/conversion/pdfToPptx';
+import type { AnnotationItem, AnnotationType } from '../../services/pdf/annotations';
+import type { DetectedFormField } from '../../services/pdf/forms';
+import type { PageBlankAnalysis } from '../../services/pdf/blankPageDetection';
 import { calculateBookletLayout } from '../../services/pdf/booklet';
 import { detectCanvasSkewAngle } from '../../services/pdf/deskew';
 
@@ -58,6 +70,7 @@ import './ToolWorkspace.css';
 interface ToolWorkspaceProps {
   tool: ToolDefinition;
   onBack: () => void;
+  onSelectTool?: (toolId: ToolId) => void;
 }
 
 const DEFAULT_SAMPLE_HTML = `<div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; padding: 12px;">
@@ -89,12 +102,75 @@ const DEFAULT_SAMPLE_HTML = `<div style="font-family: -apple-system, BlinkMacSys
   </table>
 </div>`;
 
-export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({ tool, onBack }) => {
+interface ToolSessionSnapshot {
+  pages?: PDFPageInfo[];
+  splitRange?: string;
+  globalRotation?: number;
+  jpgOrientation?: 'portrait' | 'landscape' | 'fit';
+  jpgMargin?: number;
+  pngScale?: number;
+  webpQuality?: number;
+  htmlInputMode?: 'file' | 'code';
+  htmlCode?: string;
+  htmlPageSize?: HtmlPageSize;
+  htmlOrientation?: HtmlOrientation;
+  htmlMargin?: number;
+  wordOrientation?: 'portrait' | 'landscape';
+  wordMargin?: number;
+  selectedSheets?: string[];
+  activePreviewSheet?: string;
+  excelOrientation?: 'portrait' | 'landscape';
+  excelPageSize?: 'a4' | 'letter';
+  excelFitToWidth?: boolean;
+  selectedPptxSlides?: number[];
+  pdfToWordOcr?: boolean;
+  pdfToWordLang?: 'eng' | 'hin' | 'spa' | 'fra' | 'deu';
+  excelExportFormat?: 'xlsx' | 'csv';
+  pdfToPptxMode?: PptxConversionMode;
+  pdfToPptxAspect?: PptxAspectRatio;
+  plainOrMdText?: string;
+  textPageSize?: 'a4' | 'letter';
+  textFontSize?: number;
+  watermarkText?: string;
+  watermarkColor?: 'gray' | 'red' | 'blue' | 'black';
+  watermarkPosition?: 'center' | 'top' | 'bottom';
+  watermarkOpacity?: number;
+  watermarkSize?: number;
+  pageNumberPosition?: PageNumberPosition;
+  pageNumberFormat?: 'Page {n} of {total}' | 'Page {n}' | '{n}' | '{n} of {total}';
+  grayscaleMode?: 'standard' | 'high-contrast';
+  blankSensitivity?: number;
+  bookletPaper?: 'a4' | 'a3';
+  bookletMargin?: number;
+  bookletGutter?: number;
+  formFieldValues?: Record<string, string | boolean>;
+  flattenOnSave?: boolean;
+  deskewManualAngle?: number;
+  activeInteractivePage?: number;
+  activeAnnotationTool?: AnnotationType;
+  annotationColor?: string;
+  annotationStrokeWidth?: number;
+  annotations?: AnnotationItem[];
+  annotationTextNote?: string;
+}
+
+export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({
+  tool,
+  onBack,
+  onSelectTool,
+}) => {
+  const sessionKey = `tool_${tool.id}_state`;
+  const workspaceFilesKey = `tool_${tool.id}`;
+  const initialSnapshotRef = useRef<ToolSessionSnapshot | null>(
+    loadSessionState<ToolSessionSnapshot | null>(sessionKey, null)
+  );
+  const s = initialSnapshotRef.current;
+
   const [processingState, setProcessingState] = useState<ProcessingState>('idle');
   const [files, setFiles] = useState<File[]>([]);
   const [pdfDoc, setPdfDoc] = useState<pdfjsLib.PDFDocumentProxy | null>(null);
   const [pageCount, setPageCount] = useState<number>(0);
-  const [pages, setPages] = useState<PDFPageInfo[]>([]);
+  const [pages, setPages] = useState<PDFPageInfo[]>(() => s?.pages ?? []);
 
   // Processing indicators
   const [statusText, setStatusText] = useState('Processing document...');
@@ -103,84 +179,124 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({ tool, onBack }) =>
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // Tool-specific configurations
-  const [splitRange, setSplitRange] = useState('');
-  const [globalRotation, setGlobalRotation] = useState<number>(90);
+  const [splitRange, setSplitRange] = useState(() => s?.splitRange ?? '');
+  const [globalRotation, setGlobalRotation] = useState<number>(() => s?.globalRotation ?? 90);
 
   // JPG to PDF options
-  const [jpgOrientation, setJpgOrientation] = useState<'portrait' | 'landscape' | 'fit'>('portrait');
-  const [jpgMargin, setJpgMargin] = useState<number>(20);
+  const [jpgOrientation, setJpgOrientation] = useState<'portrait' | 'landscape' | 'fit'>(
+    () => s?.jpgOrientation ?? 'portrait'
+  );
+  const [jpgMargin, setJpgMargin] = useState<number>(() => s?.jpgMargin ?? 20);
 
   // PDF to PNG options
-  const [pngScale, setPngScale] = useState<number>(2);
+  const [pngScale, setPngScale] = useState<number>(() => s?.pngScale ?? 2);
 
   // PDF to WebP options
-  const [webpQuality, setWebpQuality] = useState<number>(0.85);
+  const [webpQuality, setWebpQuality] = useState<number>(() => s?.webpQuality ?? 0.85);
 
   // HTML to PDF options
-  const [htmlInputMode, setHtmlInputMode] = useState<'file' | 'code'>('file');
-  const [htmlCode, setHtmlCode] = useState<string>(DEFAULT_SAMPLE_HTML);
-  const [htmlPageSize, setHtmlPageSize] = useState<HtmlPageSize>('a4');
-  const [htmlOrientation, setHtmlOrientation] = useState<HtmlOrientation>('portrait');
-  const [htmlMargin, setHtmlMargin] = useState<number>(20);
+  const [htmlInputMode, setHtmlInputMode] = useState<'file' | 'code'>(
+    () => s?.htmlInputMode ?? 'file'
+  );
+  const [htmlCode, setHtmlCode] = useState<string>(() => s?.htmlCode ?? DEFAULT_SAMPLE_HTML);
+  const [htmlPageSize, setHtmlPageSize] = useState<HtmlPageSize>(() => s?.htmlPageSize ?? 'a4');
+  const [htmlOrientation, setHtmlOrientation] = useState<HtmlOrientation>(
+    () => s?.htmlOrientation ?? 'portrait'
+  );
+  const [htmlMargin, setHtmlMargin] = useState<number>(() => s?.htmlMargin ?? 20);
 
   // Word to PDF options & preview
-  const [wordOrientation, setWordOrientation] = useState<'portrait' | 'landscape'>('portrait');
-  const [wordMargin, setWordMargin] = useState<number>(20);
+  const [wordOrientation, setWordOrientation] = useState<'portrait' | 'landscape'>(
+    () => s?.wordOrientation ?? 'portrait'
+  );
+  const [wordMargin, setWordMargin] = useState<number>(() => s?.wordMargin ?? 20);
   const wordPreviewRef = useRef<HTMLDivElement>(null);
 
   // Excel to PDF options & preview
   const [excelWorkbook, setExcelWorkbook] = useState<XLSX.WorkBook | null>(null);
   const [excelSheetNames, setExcelSheetNames] = useState<string[]>([]);
-  const [selectedSheets, setSelectedSheets] = useState<string[]>([]);
-  const [activePreviewSheet, setActivePreviewSheet] = useState<string>('');
-  const [excelOrientation, setExcelOrientation] = useState<'portrait' | 'landscape'>('landscape');
-  const [excelPageSize, setExcelPageSize] = useState<'a4' | 'letter'>('a4');
-  const [excelFitToWidth, setExcelFitToWidth] = useState<boolean>(true);
+  const [selectedSheets, setSelectedSheets] = useState<string[]>(() => s?.selectedSheets ?? []);
+  const [activePreviewSheet, setActivePreviewSheet] = useState<string>(
+    () => s?.activePreviewSheet ?? ''
+  );
+  const [excelOrientation, setExcelOrientation] = useState<'portrait' | 'landscape'>(
+    () => s?.excelOrientation ?? 'landscape'
+  );
+  const [excelPageSize, setExcelPageSize] = useState<'a4' | 'letter'>(
+    () => s?.excelPageSize ?? 'a4'
+  );
+  const [excelFitToWidth, setExcelFitToWidth] = useState<boolean>(
+    () => s?.excelFitToWidth ?? true
+  );
 
   // PowerPoint to PDF options & inspection
   const [pptxInspection, setPptxInspection] = useState<PptxInspectionResult | null>(null);
-  const [selectedPptxSlides, setSelectedPptxSlides] = useState<number[]>([]);
+  const [selectedPptxSlides, setSelectedPptxSlides] = useState<number[]>(
+    () => s?.selectedPptxSlides ?? []
+  );
 
   // PDF to Word options
-  const [pdfToWordOcr, setPdfToWordOcr] = useState<boolean>(true);
-  const [pdfToWordLang, setPdfToWordLang] = useState<'eng' | 'hin' | 'spa' | 'fra' | 'deu'>('eng');
+  const [pdfToWordOcr, setPdfToWordOcr] = useState<boolean>(() => s?.pdfToWordOcr ?? true);
+  const [pdfToWordLang, setPdfToWordLang] = useState<'eng' | 'hin' | 'spa' | 'fra' | 'deu'>(
+    () => s?.pdfToWordLang ?? 'eng'
+  );
 
   // PDF to Excel / CSV options & editable preview
   const [extractedTables, setExtractedTables] = useState<ExtractedPdfTable[]>([]);
   const [tableWarnings, setTableWarnings] = useState<string[]>([]);
-  const [excelExportFormat, setExcelExportFormat] = useState<'xlsx' | 'csv'>('xlsx');
+  const [excelExportFormat, setExcelExportFormat] = useState<'xlsx' | 'csv'>(
+    () => s?.excelExportFormat ?? 'xlsx'
+  );
   const [isExtractingTables, setIsExtractingTables] = useState<boolean>(false);
 
   // PDF to PowerPoint options
-  const [pdfToPptxMode, setPdfToPptxMode] = useState<PptxConversionMode>('image-slides');
-  const [pdfToPptxAspect, setPdfToPptxAspect] = useState<PptxAspectRatio>('16:9');
+  const [pdfToPptxMode, setPdfToPptxMode] = useState<PptxConversionMode>(
+    () => s?.pdfToPptxMode ?? 'image-slides'
+  );
+  const [pdfToPptxAspect, setPdfToPptxAspect] = useState<PptxAspectRatio>(
+    () => s?.pdfToPptxAspect ?? '16:9'
+  );
 
   // Text / Markdown to PDF options
-  const [plainOrMdText, setPlainOrMdText] = useState<string>('# KloudPDF Document\n\nWrite or paste **Markdown** or plain text here to convert into a crisp vector PDF locally.');
-  const [textPageSize, setTextPageSize] = useState<'a4' | 'letter'>('a4');
-  const [textFontSize, setTextFontSize] = useState<number>(11);
+  const [plainOrMdText, setPlainOrMdText] = useState<string>(
+    () =>
+      s?.plainOrMdText ??
+      '# KloudPDF Document\n\nWrite or paste **Markdown** or plain text here to convert into a crisp vector PDF locally.'
+  );
+  const [textPageSize, setTextPageSize] = useState<'a4' | 'letter'>(() => s?.textPageSize ?? 'a4');
+  const [textFontSize, setTextFontSize] = useState<number>(() => s?.textFontSize ?? 11);
 
   // Watermark options
-  const [watermarkText, setWatermarkText] = useState('CONFIDENTIAL');
-  const [watermarkColor, setWatermarkColor] = useState<'gray' | 'red' | 'blue' | 'black'>('gray');
-  const [watermarkPosition, setWatermarkPosition] = useState<'center' | 'top' | 'bottom'>('center');
-  const [watermarkOpacity, setWatermarkOpacity] = useState<number>(0.25);
-  const [watermarkSize, setWatermarkSize] = useState<number>(48);
+  const [watermarkText, setWatermarkText] = useState(() => s?.watermarkText ?? 'CONFIDENTIAL');
+  const [watermarkColor, setWatermarkColor] = useState<'gray' | 'red' | 'blue' | 'black'>(
+    () => s?.watermarkColor ?? 'gray'
+  );
+  const [watermarkPosition, setWatermarkPosition] = useState<'center' | 'top' | 'bottom'>(
+    () => s?.watermarkPosition ?? 'center'
+  );
+  const [watermarkOpacity, setWatermarkOpacity] = useState<number>(
+    () => s?.watermarkOpacity ?? 0.25
+  );
+  const [watermarkSize, setWatermarkSize] = useState<number>(() => s?.watermarkSize ?? 48);
 
   // Page numbers options
-  const [pageNumberPosition, setPageNumberPosition] = useState<PageNumberPosition>('bottom-center');
+  const [pageNumberPosition, setPageNumberPosition] = useState<PageNumberPosition>(
+    () => s?.pageNumberPosition ?? 'bottom-center'
+  );
   const [pageNumberFormat, setPageNumberFormat] = useState<
     'Page {n} of {total}' | 'Page {n}' | '{n}' | '{n} of {total}'
-  >('Page {n} of {total}');
+  >(() => s?.pageNumberFormat ?? 'Page {n} of {total}');
 
-  // Protect options
+  // Protect options (never persisted across refreshes)
   const [protectPassword, setProtectPassword] = useState('');
   const [protectConfirm, setProtectConfirm] = useState('');
   const [showPassword, setShowPassword] = useState(false);
 
   // --- ADVANCED FEATURE STATES ---
   // Grayscale options
-  const [grayscaleMode, setGrayscaleMode] = useState<'standard' | 'high-contrast'>('standard');
+  const [grayscaleMode, setGrayscaleMode] = useState<'standard' | 'high-contrast'>(
+    () => s?.grayscaleMode ?? 'standard'
+  );
 
   // OCR defaults for PDF-to-Excel table extraction
   const ocrLanguage = 'eng' as const;
@@ -188,39 +304,191 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({ tool, onBack }) =>
 
   // Blank pages detection
   const [blankAnalysis, setBlankAnalysis] = useState<PageBlankAnalysis[]>([]);
-  const [blankSensitivity, setBlankSensitivity] = useState<number>(0.1);
+  const [blankSensitivity, setBlankSensitivity] = useState<number>(
+    () => s?.blankSensitivity ?? 0.1
+  );
 
   // Booklet options
-  const [bookletPaper, setBookletPaper] = useState<'a4' | 'a3'>('a4');
-  const [bookletMargin, setBookletMargin] = useState<number>(15);
-  const [bookletGutter, setBookletGutter] = useState<number>(10);
+  const [bookletPaper, setBookletPaper] = useState<'a4' | 'a3'>(() => s?.bookletPaper ?? 'a4');
+  const [bookletMargin, setBookletMargin] = useState<number>(() => s?.bookletMargin ?? 15);
+  const [bookletGutter, setBookletGutter] = useState<number>(() => s?.bookletGutter ?? 10);
 
   // Forms options
   const [detectedFormFields, setDetectedFormFields] = useState<DetectedFormField[]>([]);
-  const [formFieldValues, setFormFieldValues] = useState<Record<string, string | boolean>>({});
-  const [flattenOnSave, setFlattenOnSave] = useState(false);
+  const [formFieldValues, setFormFieldValues] = useState<Record<string, string | boolean>>(
+    () => s?.formFieldValues ?? {}
+  );
+  const [flattenOnSave, setFlattenOnSave] = useState(() => s?.flattenOnSave ?? false);
   const [isXfaForm, setIsXfaForm] = useState(false);
 
   // Deskew options
   const [deskewDetectedAngle, setDeskewDetectedAngle] = useState<number>(0);
-  const [deskewManualAngle, setDeskewManualAngle] = useState<number>(0);
+  const [deskewManualAngle, setDeskewManualAngle] = useState<number>(
+    () => s?.deskewManualAngle ?? 0
+  );
 
   // Interactive canvas state
-  const [activeInteractivePage, setActiveInteractivePage] = useState<number>(1);
+  const [activeInteractivePage, setActiveInteractivePage] = useState<number>(
+    () => s?.activeInteractivePage ?? 1
+  );
   const [isDrawing, setIsDrawing] = useState(false);
   const [dragStartCoord, setDragStartCoord] = useState<{ x: number; y: number } | null>(null);
   const [currentDragRect, setCurrentDragRect] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
 
   // Annotation options
-  const [activeAnnotationTool, setActiveAnnotationTool] = useState<AnnotationType>('highlight');
-  const [annotationColor, setAnnotationColor] = useState<string>('#fbbc04');
-  const [annotationStrokeWidth, setAnnotationStrokeWidth] = useState<number>(3);
-  const [annotations, setAnnotations] = useState<AnnotationItem[]>([]);
-  const [annotationTextNote, setAnnotationTextNote] = useState('Note text');
+  const [activeAnnotationTool, setActiveAnnotationTool] = useState<AnnotationType>(
+    () => s?.activeAnnotationTool ?? 'highlight'
+  );
+  const [annotationColor, setAnnotationColor] = useState<string>(
+    () => s?.annotationColor ?? '#fbbc04'
+  );
+  const [annotationStrokeWidth, setAnnotationStrokeWidth] = useState<number>(
+    () => s?.annotationStrokeWidth ?? 3
+  );
+  const [annotations, setAnnotations] = useState<AnnotationItem[]>(() => s?.annotations ?? []);
+  const [annotationTextNote, setAnnotationTextNote] = useState(
+    () => s?.annotationTextNote ?? 'Note text'
+  );
   const [freehandPoints, setFreehandPoints] = useState<{ x: number; y: number }[]>([]);
 
   const addMoreInputRef = useRef<HTMLInputElement>(null);
   const interactiveCanvasRef = useRef<HTMLCanvasElement>(null);
+  const hasHydratedWorkspaceRef = useRef(false);
+  const excelTableHtmlFnRef = useRef<
+    ((wb: XLSX.WorkBook, sheetName: string, fitToWidth: boolean) => string) | null
+  >(null);
+
+  // Restore saved files from IndexedDB on mount
+  useEffect(() => {
+    let cancelled = false;
+    loadWorkspaceFiles(workspaceFilesKey).then(async (savedFiles) => {
+      if (cancelled) return;
+      if (savedFiles.length > 0) {
+        await handleFilesSelected(savedFiles, { preserveSession: true });
+      }
+      hasHydratedWorkspaceRef.current = true;
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [workspaceFilesKey]);
+
+  // Persist active files in IndexedDB once hydrated
+  useEffect(() => {
+    if (!hasHydratedWorkspaceRef.current) return;
+    if (files.length === 0) {
+      void clearWorkspaceFiles(workspaceFilesKey);
+    } else {
+      void saveWorkspaceFiles(workspaceFilesKey, files);
+    }
+  }, [files, workspaceFilesKey]);
+
+  // Persist non-sensitive tool configuration & edits to sessionStorage
+  useEffect(() => {
+    const snapshot: ToolSessionSnapshot = {
+      pages,
+      splitRange,
+      globalRotation,
+      jpgOrientation,
+      jpgMargin,
+      pngScale,
+      webpQuality,
+      htmlInputMode,
+      htmlCode,
+      htmlPageSize,
+      htmlOrientation,
+      htmlMargin,
+      wordOrientation,
+      wordMargin,
+      selectedSheets,
+      activePreviewSheet,
+      excelOrientation,
+      excelPageSize,
+      excelFitToWidth,
+      selectedPptxSlides,
+      pdfToWordOcr,
+      pdfToWordLang,
+      excelExportFormat,
+      pdfToPptxMode,
+      pdfToPptxAspect,
+      plainOrMdText,
+      textPageSize,
+      textFontSize,
+      watermarkText,
+      watermarkColor,
+      watermarkPosition,
+      watermarkOpacity,
+      watermarkSize,
+      pageNumberPosition,
+      pageNumberFormat,
+      grayscaleMode,
+      blankSensitivity,
+      bookletPaper,
+      bookletMargin,
+      bookletGutter,
+      formFieldValues,
+      flattenOnSave,
+      deskewManualAngle,
+      activeInteractivePage,
+      activeAnnotationTool,
+      annotationColor,
+      annotationStrokeWidth,
+      annotations,
+      annotationTextNote,
+    };
+    saveSessionState(sessionKey, snapshot);
+  }, [
+    sessionKey,
+    pages,
+    splitRange,
+    globalRotation,
+    jpgOrientation,
+    jpgMargin,
+    pngScale,
+    webpQuality,
+    htmlInputMode,
+    htmlCode,
+    htmlPageSize,
+    htmlOrientation,
+    htmlMargin,
+    wordOrientation,
+    wordMargin,
+    selectedSheets,
+    activePreviewSheet,
+    excelOrientation,
+    excelPageSize,
+    excelFitToWidth,
+    selectedPptxSlides,
+    pdfToWordOcr,
+    pdfToWordLang,
+    excelExportFormat,
+    pdfToPptxMode,
+    pdfToPptxAspect,
+    plainOrMdText,
+    textPageSize,
+    textFontSize,
+    watermarkText,
+    watermarkColor,
+    watermarkPosition,
+    watermarkOpacity,
+    watermarkSize,
+    pageNumberPosition,
+    pageNumberFormat,
+    grayscaleMode,
+    blankSensitivity,
+    bookletPaper,
+    bookletMargin,
+    bookletGutter,
+    formFieldValues,
+    flattenOnSave,
+    deskewManualAngle,
+    activeInteractivePage,
+    activeAnnotationTool,
+    annotationColor,
+    annotationStrokeWidth,
+    annotations,
+    annotationTextNote,
+  ]);
 
   // Restore any opened file(s) from IndexedDB on browser refresh (StrictMode-safe)
   useEffect(() => {
@@ -284,15 +552,25 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({ tool, onBack }) =>
   }, [pdfDoc, activeInteractivePage, tool.id]);
 
   // Load PDF.js document when a PDF file is chosen
-  const loadSinglePdfDoc = async (file: File) => {
+  const loadSinglePdfDoc = async (file: File, options?: { preserveSession?: boolean }) => {
+    const savedPages = initialSnapshotRef.current?.pages;
+    const savedFormValues = initialSnapshotRef.current?.formFieldValues;
+    const hasSavedPages = Boolean(options?.preserveSession && savedPages && savedPages.length > 0);
+
     try {
       const buffer = await file.arrayBuffer();
       const doc = await loadPdfDocument(buffer);
       setPdfDoc(doc);
       setPageCount(doc.numPages);
 
+      const resolvedSavedPages = hasSavedPages
+        ? savedPages!.filter((p) => p.pageNumber >= 1 && p.pageNumber <= doc.numPages)
+        : [];
+      const canReuseSavedPages = resolvedSavedPages.length > 0;
+
       // Tool-specific automatic analyses
       if (tool.id === 'remove-blank-pages') {
+        const { analyzePdfBlankPages } = await import('../../services/pdf/blankPageDetection');
         const analysis = await analyzePdfBlankPages(file, { thresholdPercentage: blankSensitivity });
         setBlankAnalysis(analysis);
         // Pre-select detected blank pages for removal
@@ -301,8 +579,9 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({ tool, onBack }) =>
           rotation: 0,
           selected: a.isBlank,
         }));
-        setPages(initialPages);
+        setPages(canReuseSavedPages ? resolvedSavedPages : initialPages);
       } else if (tool.id === 'fill-forms') {
+        const { inspectPdfForm } = await import('../../services/pdf/forms');
         const formInfo = await inspectPdfForm(file);
         setDetectedFormFields(formInfo.fields);
         setIsXfaForm(formInfo.isXfa);
@@ -310,21 +589,24 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({ tool, onBack }) =>
         formInfo.fields.forEach((f) => {
           initVals[f.name] = f.currentValue;
         });
-        setFormFieldValues(initVals);
+        setFormFieldValues(
+          options?.preserveSession && savedFormValues ? { ...initVals, ...savedFormValues } : initVals
+        );
 
         const initialPages: PDFPageInfo[] = [];
         for (let i = 1; i <= doc.numPages; i++) {
           initialPages.push({ pageNumber: i, rotation: 0, selected: true });
         }
-        setPages(initialPages);
+        setPages(canReuseSavedPages ? resolvedSavedPages : initialPages);
       } else if (tool.id === 'pdf-to-excel') {
         const initialPages: PDFPageInfo[] = [];
         for (let i = 1; i <= doc.numPages; i++) {
           initialPages.push({ pageNumber: i, rotation: 0, selected: true });
         }
-        setPages(initialPages);
+        setPages(canReuseSavedPages ? resolvedSavedPages : initialPages);
         setIsExtractingTables(true);
         try {
+          const { extractTablesFromPdf } = await import('../../services/conversion/pdfToExcel');
           const tableRes = await extractTablesFromPdf(file, {
             enableOcrFallback: ocrSearchablePdf,
             ocrLanguage: ocrLanguage,
@@ -343,7 +625,7 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({ tool, onBack }) =>
             selected: tool.id === 'extract-pages' ? false : true,
           });
         }
-        setPages(initialPages);
+        setPages(canReuseSavedPages ? resolvedSavedPages : initialPages);
       }
     } catch (err: unknown) {
       console.error('Failed to load PDF preview:', err);
@@ -356,12 +638,23 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({ tool, onBack }) =>
     }
   };
 
+<<<<<<< HEAD
   const handleFilesSelected = async (newFiles: File[], isRestoring = false) => {
+=======
+  const handleFilesSelected = async (
+    newFiles: File[],
+    options?: { preserveSession?: boolean }
+  ) => {
+>>>>>>> origin/main
     setErrorMessage(null);
     if (newFiles.length === 0) return;
 
     if (tool.acceptMultiple) {
+<<<<<<< HEAD
       const combined = isRestoring ? newFiles : [...files, ...newFiles];
+=======
+      const combined = options?.preserveSession ? newFiles : [...files, ...newFiles];
+>>>>>>> origin/main
       setFiles(combined);
       setProcessingState('configured');
       if (!isRestoring) void saveToolSession(tool.id, combined);
@@ -375,13 +668,14 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({ tool, onBack }) =>
 
       // PDF based tools
       if (lowerName.endsWith('.pdf')) {
-        await loadSinglePdfDoc(single);
+        await loadSinglePdfDoc(single, options);
       }
       // Word (.docx)
       else if (lowerName.endsWith('.docx')) {
         setTimeout(async () => {
           if (wordPreviewRef.current) {
             try {
+              const { renderDocxPreview } = await import('../../services/conversion/wordToPdf');
               await renderDocxPreview(single, wordPreviewRef.current);
             } catch (err) {
               console.warn('Word preview render warning:', err);
@@ -392,11 +686,28 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({ tool, onBack }) =>
       // Excel (.xlsx, .xls, .csv)
       else if (lowerName.endsWith('.xlsx') || lowerName.endsWith('.xls') || lowerName.endsWith('.csv')) {
         try {
+          const { parseExcelWorkbook, getSheetHtmlTable } = await import('../../services/conversion/excelToPdf');
+          excelTableHtmlFnRef.current = getSheetHtmlTable;
           const info = await parseExcelWorkbook(single);
           setExcelWorkbook(info.workbook);
           setExcelSheetNames(info.sheetNames);
-          setSelectedSheets(info.sheetNames);
-          setActivePreviewSheet(info.sheetNames[0] || '');
+          const savedSheets = initialSnapshotRef.current?.selectedSheets;
+          const validSaved = savedSheets?.filter((name) => info.sheetNames.includes(name)) ?? [];
+          if (options?.preserveSession && validSaved.length > 0) {
+            setSelectedSheets(validSaved);
+          } else {
+            setSelectedSheets(info.sheetNames);
+          }
+          const savedPreviewSheet = initialSnapshotRef.current?.activePreviewSheet;
+          if (
+            options?.preserveSession &&
+            savedPreviewSheet &&
+            info.sheetNames.includes(savedPreviewSheet)
+          ) {
+            setActivePreviewSheet(savedPreviewSheet);
+          } else {
+            setActivePreviewSheet(info.sheetNames[0] || '');
+          }
         } catch (err) {
           console.error('Failed to parse Excel file:', err);
           setErrorMessage('Could not read spreadsheet data. Please ensure it is a valid Excel or CSV file.');
@@ -405,9 +716,17 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({ tool, onBack }) =>
       // PowerPoint (.pptx)
       else if (lowerName.endsWith('.pptx')) {
         try {
+          const { inspectPptx } = await import('../../services/conversion/powerpointToPdf');
           const info = await inspectPptx(single);
           setPptxInspection(info);
-          setSelectedPptxSlides(info.slides.map((s) => s.slideNumber));
+          const savedSlides = initialSnapshotRef.current?.selectedPptxSlides;
+          const validSavedSlides =
+            savedSlides?.filter((num) => info.slides.some((sl) => sl.slideNumber === num)) ?? [];
+          if (options?.preserveSession && validSavedSlides.length > 0) {
+            setSelectedPptxSlides(validSavedSlides);
+          } else {
+            setSelectedPptxSlides(info.slides.map((s) => s.slideNumber));
+          }
         } catch (err) {
           console.error('Failed to inspect PowerPoint file:', err);
           setErrorMessage('Could not parse PowerPoint slides. Please ensure the file is an uncorrupted .pptx presentation.');
@@ -416,8 +735,10 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({ tool, onBack }) =>
       // Text / Markdown (.txt, .md)
       else if (lowerName.endsWith('.txt') || lowerName.endsWith('.md') || lowerName.endsWith('.markdown')) {
         try {
-          const text = await single.text();
-          setPlainOrMdText(text);
+          if (!options?.preserveSession || !initialSnapshotRef.current?.plainOrMdText) {
+            const text = await single.text();
+            setPlainOrMdText(text);
+          }
         } catch (err) {
           console.error('Failed to read text/markdown file:', err);
           setErrorMessage('Could not read text file.');
@@ -426,9 +747,13 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({ tool, onBack }) =>
       // HTML (.html, .htm)
       else if (lowerName.endsWith('.html') || lowerName.endsWith('.htm')) {
         try {
-          const text = await single.text();
-          setHtmlCode(text);
-          setHtmlInputMode('file');
+          if (!options?.preserveSession || !initialSnapshotRef.current?.htmlCode) {
+            const text = await single.text();
+            setHtmlCode(text);
+          }
+          if (!options?.preserveSession || !initialSnapshotRef.current?.htmlInputMode) {
+            setHtmlInputMode('file');
+          }
         } catch (err) {
           console.error('Failed to read HTML file:', err);
           setErrorMessage('Could not read HTML file.');
@@ -710,7 +1035,13 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({ tool, onBack }) =>
     setDetectedFormFields([]);
     setFormFieldValues({});
     setDeskewManualAngle(0);
+<<<<<<< HEAD
     void clearToolSession(tool.id);
+=======
+    initialSnapshotRef.current = null;
+    clearSessionState(sessionKey);
+    void clearWorkspaceFiles(workspaceFilesKey);
+>>>>>>> origin/main
   };
 
   // Execute PDF / Conversion action via ToolRegistry
@@ -810,7 +1141,7 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({ tool, onBack }) =>
             <span>Back to PDF Tools</span>
           </button>
           <div className="workspace-title-row">
-            <h1 className="workspace-title">{tool.name}</h1>
+            <h1 className="workspace-title">{TOOL_SEO[tool.id]?.h1 || tool.name}</h1>
           </div>
           <p className="workspace-desc">{tool.description}</p>
         </div>
@@ -1473,7 +1804,7 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({ tool, onBack }) =>
                     ) : (
                       <div
                         className="doc-preview-box"
-                        dangerouslySetInnerHTML={{ __html: sanitizeHtml(htmlCode) }}
+                        dangerouslySetInnerHTML={{ __html: sanitizeHtmlStrict(htmlCode) }}
                       />
                     )}
 
@@ -1583,11 +1914,13 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({ tool, onBack }) =>
                       <div
                         className="doc-preview-box"
                         dangerouslySetInnerHTML={{
-                          __html: getSheetHtmlTable(
-                            excelWorkbook,
-                            activePreviewSheet || excelSheetNames[0] || '',
-                            excelFitToWidth
-                          ),
+                          __html: excelTableHtmlFnRef.current
+                            ? excelTableHtmlFnRef.current(
+                                excelWorkbook,
+                                activePreviewSheet || excelSheetNames[0] || '',
+                                excelFitToWidth
+                              )
+                            : '',
                         }}
                       />
                     </div>
@@ -2648,6 +2981,9 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({ tool, onBack }) =>
           )}
         </div>
       </div>
+      {processingState === 'idle' && onSelectTool && (
+        <ToolSeoSection toolId={tool.id} onSelectTool={onSelectTool} />
+      )}
     </div>
   );
 };
