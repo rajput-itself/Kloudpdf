@@ -629,19 +629,6 @@
   }
 }
 
-<<<<<<< HEAD
-@media (max-width: 680px) {
-  .compress-topbar {
-    height: auto;
-    min-height: 52px;
-    padding: 8px 12px;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-
-  .compress-topbar-left {
-    flex: 1 1 auto;
-=======
 @media (max-width: 768px) {
   .compress-topbar {
     height: auto;
@@ -653,16 +640,10 @@
 
   .compress-topbar-left {
     flex: 1;
->>>>>>> origin/main
     gap: var(--space-2);
   }
 
   .compress-doc-title {
-<<<<<<< HEAD
-    max-width: 150px;
-  }
-
-=======
     max-width: 180px;
   }
 
@@ -673,7 +654,6 @@
 }
 
 @media (max-width: 640px) {
->>>>>>> origin/main
   .compress-topbar-right {
     width: 100%;
     justify-content: flex-end;
@@ -687,8 +667,6 @@
   .metrics-grid {
     gap: var(--space-4);
   }
-<<<<<<< HEAD
-
   .canvas-wrapper {
     padding: var(--space-3);
     min-height: 260px;
@@ -706,17 +684,6 @@
   }
 }
 
-@media (max-width: 400px) {
-  .compress-size-pill {
-    display: none;
-  }
-
-  .compress-doc-title {
-    max-width: 130px;
-  }
-=======
-}
-
 @media (max-width: 480px) {
   .compress-doc-title {
     max-width: 140px;
@@ -725,5 +692,4 @@
   .compress-size-pill {
     display: none;
   }
->>>>>>> origin/main
 }

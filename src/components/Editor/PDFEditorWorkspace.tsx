@@ -1,12 +1,8 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
-<<<<<<< HEAD
 import { PDFDocument, degrees } from 'pdf-lib';
-import { ToolDefinition } from '../../types';
-=======
 import { ToolDefinition, ToolId } from '../../types';
 import { ToolSeoSection } from '../SEO/ToolSeoSection';
->>>>>>> origin/main
 import {
   EditorObject,
   EditorToolMode,
@@ -53,11 +49,6 @@ import {
   applyDeltaCommand,
   createDeltaCommand,
 } from '../../utils/historyStack';
-import {
-  saveToolSession,
-  loadToolSession,
-  clearToolSession,
-} from '../../utils/sessionStorageDb';
 import { AlertCircle, ScanText } from 'lucide-react';
 import './PDFEditorWorkspace.css';
 
@@ -186,71 +177,6 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
   }, [contentEdits]);
 
   // Load and parse PDF document from in-memory byte buffer
-<<<<<<< HEAD
-  const loadDocumentFromBytes = useCallback(async (
-    bytesData: Uint8Array,
-    filename?: string,
-    preserveEdits: boolean = false
-  ) => {
-    isLoadingRef.current = true;
-    setErrorMessage(null);
-
-    try {
-      const cleanBytes = new Uint8Array(bytesData.slice());
-      setOriginalPdfBytes(cleanBytes);
-      originalBytesRef.current = cleanBytes;
-      setOriginalBuffer(cleanBytes.buffer.slice(0));
-
-      const loadedPdf = await loadPdfDocument(cleanBytes.slice());
-      setPdfDoc(loadedPdf);
-
-      const numPages = loadedPdf.numPages;
-      const dims: PageDimension[] = [];
-
-      for (let i = 1; i <= numPages; i++) {
-        const page = await loadedPdf.getPage(i);
-        const viewport = page.getViewport({ scale: 1 });
-        dims.push({
-          pageNumber: i,
-          width: viewport.width,
-          height: viewport.height,
-          rotation: (page.rotate || 0) % 360,
-        });
-      }
-
-      setPageDimensions(dims);
-      if (filename) {
-        setFile(new File([cleanBytes.slice()], filename, { type: 'application/pdf' }));
-      }
-      if (!preserveEdits) {
-        setObjects([]);
-        setContentEdits({ modifiedTexts: {}, modifiedImages: {} });
-        setPast([]);
-        setFuture([]);
-        setSelectedObjectId(null);
-        setSelectedExistingTextId(null);
-        setSelectedExistingImageId(null);
-      }
-
-      // Immediately persist active document bytes so instant browser refresh preserves it
-      if (filename) {
-        const nextFile = new File([cleanBytes.slice()], filename, { type: 'application/pdf' });
-        void saveToolSession('edit-pdf', [nextFile], {
-          rawPrimaryBytes: cleanBytes,
-          editorState: preserveEdits
-            ? {
-                objects: objectsRef.current,
-                contentEdits: contentEditsRef.current,
-              }
-            : {
-                objects: [],
-                contentEdits: { modifiedTexts: {}, modifiedImages: {} },
-              },
-        });
-      }
-
-      // Inspect AcroForms presence
-=======
   const loadDocumentFromBytes = useCallback(
     async (
       bytesData: Uint8Array,
@@ -260,21 +186,12 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
       isLoadingRef.current = true;
       setErrorMessage(null);
 
->>>>>>> origin/main
       try {
         const cleanBytes = new Uint8Array(bytesData.slice());
         setOriginalPdfBytes(cleanBytes);
         originalBytesRef.current = cleanBytes;
         setOriginalBuffer(cleanBytes.buffer.slice(0));
 
-<<<<<<< HEAD
-      // Auto-fit initial zoom on mobile screens
-      if (!preserveEdits && typeof window !== 'undefined' && window.innerWidth < 768 && dims[0]) {
-        const availWidth = window.innerWidth - 24;
-        const initialFitZoom = Math.max(0.4, Math.min(1.0, availWidth / dims[0].width));
-        setZoom(Number(initialFitZoom.toFixed(2)));
-      }
-=======
         const loadedPdf = await loadPdfDocument(cleanBytes.slice());
         setPdfDoc(loadedPdf);
 
@@ -295,6 +212,7 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
         setPageDimensions(dims);
         const resolvedName = filename || 'document.pdf';
         const nextFile = new File([cleanBytes.slice()], resolvedName, { type: 'application/pdf' });
+        void saveWorkspaceFiles('editor', [nextFile]);
         if (filename) {
           setFile(nextFile);
         }
@@ -309,7 +227,6 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
           setSelectedExistingTextId(null);
           setSelectedExistingImageId(null);
           clearSessionState('editor_scrollTop');
-          void saveWorkspaceFiles('editor', [nextFile]);
         }
 
         // Inspect AcroForms presence
@@ -326,7 +243,6 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
           const initialFitZoom = Math.max(0.4, Math.min(1.0, availWidth / dims[0].width));
           setZoom(Number(initialFitZoom.toFixed(2)));
         }
->>>>>>> origin/main
 
       // Render initial thumbnails immediately; remaining pages render lazily on navigation
       setPageThumbnails({});
@@ -392,11 +308,8 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
   // Handle initialFile prop or restore persisted editor session
   useEffect(() => {
     if (initialFile && !pdfDoc) {
-<<<<<<< HEAD
-      setIsRestoringSession(false);
-=======
       hasRestoredSessionRef.current = true;
->>>>>>> origin/main
+      setIsRestoringSession(false);
       loadDocument(initialFile);
       return;
     }
@@ -406,73 +319,13 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
         if (saved[0]) {
           loadDocument(saved[0], { preserveSession: true });
         }
+        setIsRestoringSession(false);
       });
     }
   }, [initialFile, pdfDoc, loadDocument]);
 
-<<<<<<< HEAD
-  // Auto-restore previously opened PDF + edits across browser reloads
-  useEffect(() => {
-    if (initialFile || pdfDoc || file) {
-      setIsRestoringSession(false);
-      return;
-    }
-    let cancelled = false;
+  const handleBackToTools = onBack;
 
-    (async () => {
-      try {
-        const saved = await loadToolSession('edit-pdf');
-        if (cancelled || !saved || saved.files.length === 0) return;
-        const restoredFile = saved.files[0]!;
-        const bytes = saved.rawPrimaryBytes || new Uint8Array(await restoredFile.arrayBuffer());
-        if (saved.editorState) {
-          const restoredObjs = saved.editorState.objects || [];
-          const restoredCE =
-            saved.editorState.contentEdits || { modifiedTexts: {}, modifiedImages: {} };
-          objectsRef.current = restoredObjs;
-          contentEditsRef.current = restoredCE;
-          setObjects(restoredObjs);
-          setContentEdits(restoredCE);
-          if (saved.editorState.currentPage && saved.editorState.currentPage >= 1) {
-            setCurrentPage(saved.editorState.currentPage);
-          }
-          if (saved.editorState.zoom) {
-            setZoom(saved.editorState.zoom);
-          }
-        }
-        await loadDocumentFromBytes(bytes, restoredFile.name, true);
-      } finally {
-        if (!cancelled) setIsRestoringSession(false);
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [initialFile, pdfDoc, file, loadDocumentFromBytes]);
-
-  // Auto-save open document & editor annotations to local IndexedDB across refreshes
-  useEffect(() => {
-    if (!file || !originalBytesRef.current) return;
-    const timer = window.setTimeout(() => {
-      void saveToolSession('edit-pdf', [file], {
-        rawPrimaryBytes: originalBytesRef.current,
-        editorState: {
-          objects,
-          contentEdits,
-          currentPage,
-          zoom,
-        },
-      });
-    }, 350);
-    return () => window.clearTimeout(timer);
-  }, [file, objects, contentEdits, currentPage, zoom]);
-
-  const handleBackToTools = useCallback(() => {
-    void clearToolSession('edit-pdf');
-    onBack();
-  }, [onBack]);
-=======
   // Persist and restore .editor-canvas-viewport scroll position
   useEffect(() => {
     if (!pdfDoc) return;
@@ -507,7 +360,6 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
       window.removeEventListener('pagehide', saveNow);
     };
   }, [pdfDoc, pageDimensions.length]);
->>>>>>> origin/main
 
   // Clean up PDF resources on unmount
   useEffect(() => {
@@ -1594,7 +1446,7 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
       setExportProgressMsg('Flattening interactive form fields into static artwork...');
       const flatBlob = await flattenPdfDocument(bytes);
       const newBuf = await flatBlob.arrayBuffer();
-      await loadDocumentFromBytes(new Uint8Array(newBuf), file?.name, true);
+      await loadDocumentFromBytes(new Uint8Array(newBuf), file?.name, { preserveSession: true });
       setActionToast('Document forms successfully flattened into permanent artwork!');
       setTimeout(() => setActionToast(null), 4000);
     } catch (err: unknown) {
@@ -1609,7 +1461,7 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
   // Phase 4: Save Filled AcroForm
   const handleSaveForm = async (newBuffer: ArrayBuffer, flattened: boolean) => {
     const newBytes = new Uint8Array(newBuffer);
-    await loadDocumentFromBytes(newBytes, file?.name, true);
+    await loadDocumentFromBytes(newBytes, file?.name, { preserveSession: true });
     setActionToast(flattened ? 'Form flattened into static artwork!' : 'Form values saved!');
     setTimeout(() => setActionToast(null), 4000);
   };
@@ -1617,7 +1469,7 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
   // Phase 4: Save Modified / Sanitized Metadata
   const handleSaveMetadata = async (newBuffer: ArrayBuffer) => {
     const newBytes = new Uint8Array(newBuffer);
-    await loadDocumentFromBytes(newBytes, file?.name, true);
+    await loadDocumentFromBytes(newBytes, file?.name, { preserveSession: true });
     setActionToast('Document metadata updated!');
     setTimeout(() => setActionToast(null), 4000);
   };
@@ -1644,7 +1496,7 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
       const pg = doc.getPage(pageNum - 1);
       pg.setRotation(degrees((pg.getRotation().angle + 90) % 360));
       const nextBytes = await doc.save();
-      await loadDocumentFromBytes(new Uint8Array(nextBytes), file?.name, true);
+      await loadDocumentFromBytes(new Uint8Array(nextBytes), file?.name, { preserveSession: true });
       setActionToast(`Rotated page ${pageNum} by 90°`);
       setTimeout(() => setActionToast(null), 3000);
     } catch (err: unknown) {
@@ -1680,7 +1532,7 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
       doc.insertPage(pageNum, copied!);
       shiftEditsAfterPageInsert(pageNum);
       const nextBytes = await doc.save();
-      await loadDocumentFromBytes(new Uint8Array(nextBytes), file?.name, true);
+      await loadDocumentFromBytes(new Uint8Array(nextBytes), file?.name, { preserveSession: true });
       setCurrentPage(pageNum + 1);
       setActionToast(`Duplicated page ${pageNum}`);
       setTimeout(() => setActionToast(null), 3000);
@@ -1698,7 +1550,7 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
       doc.insertPage(afterPageNum, [refDim.width, refDim.height]);
       shiftEditsAfterPageInsert(afterPageNum);
       const nextBytes = await doc.save();
-      await loadDocumentFromBytes(new Uint8Array(nextBytes), file?.name, true);
+      await loadDocumentFromBytes(new Uint8Array(nextBytes), file?.name, { preserveSession: true });
       setCurrentPage(afterPageNum + 1);
       setActionToast(`Inserted blank page after page ${afterPageNum}`);
       setTimeout(() => setActionToast(null), 3000);
@@ -1739,7 +1591,7 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
       setSelectedExistingTextId(null);
       setSelectedExistingImageId(null);
       const nextBytes = await doc.save();
-      await loadDocumentFromBytes(new Uint8Array(nextBytes), file?.name, true);
+      await loadDocumentFromBytes(new Uint8Array(nextBytes), file?.name, { preserveSession: true });
       setCurrentPage(Math.min(pageNum, pageDimensions.length - 1));
       setActionToast(`Deleted page ${pageNum}`);
       setTimeout(() => setActionToast(null), 3000);
@@ -1796,7 +1648,7 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
       });
 
       const nextBytes = await newDoc.save();
-      await loadDocumentFromBytes(new Uint8Array(nextBytes), file?.name, true);
+      await loadDocumentFromBytes(new Uint8Array(nextBytes), file?.name, { preserveSession: true });
       setCurrentPage(toPage);
       setActionToast(`Moved page ${fromPage} to position ${toPage}`);
       setTimeout(() => setActionToast(null), 3000);
@@ -1859,7 +1711,7 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
       );
 
       const nextBytes = await doc.save();
-      await loadDocumentFromBytes(new Uint8Array(nextBytes), file?.name, true);
+      await loadDocumentFromBytes(new Uint8Array(nextBytes), file?.name, { preserveSession: true });
       setActionToast(
         insets.applyToAll
           ? `Cropped all ${doc.getPageCount()} pages`
@@ -1962,19 +1814,10 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
                 if (selected.length > 0) loadDocument(selected[0]!);
               }}
             />
-<<<<<<< HEAD
-            
-    </div>
-          
-    </div>
-        
-    </div>
-=======
           </div>
         </div>
         {onSelectTool && <ToolSeoSection toolId={tool.id} onSelectTool={onSelectTool} />}
       </div>
->>>>>>> origin/main
     );
   }
 

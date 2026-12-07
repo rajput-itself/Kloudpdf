@@ -5,7 +5,6 @@ import { HomePage } from './pages/Home/HomePage';
 import { Modal } from './components/common/Modal/Modal';
 import { TOOLS } from './config/tools';
 import { ToolId } from './types';
-import { clearToolSession } from './utils/sessionStorageDb';
 import { Loader2 } from 'lucide-react';
 import { CorporateRouteId } from './config/site';
 import { resolveAppRoute, ResolvedRoute } from './utils/routing';
@@ -191,16 +190,7 @@ export default function App() {
   };
 
   const handleNavigateHome = () => {
-<<<<<<< HEAD
-    if (currentToolId) {
-      void clearToolSession(currentToolId);
-    }
     setEditorInitialFile(null);
-    window.location.hash = '';
-    setCurrentToolId(null);
-    setIsInvalidRoute(false);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-=======
     saveRouteScroll(routeKey, window.scrollY);
     isExplicitNavRef.current = true;
     saveRouteScroll('home', 0);
@@ -217,7 +207,6 @@ export default function App() {
     window.history.pushState(null, '', resolved.canonicalPath || targetPath);
     setRoute(resolved);
     window.scrollTo({ top: 0, behavior: 'auto' });
->>>>>>> origin/main
   };
 
   return (
@@ -400,15 +389,12 @@ export default function App() {
                 </div>
               }
             >
-<<<<<<< HEAD
-              <ToolWorkspace key={selectedTool.id} tool={selectedTool} onBack={handleNavigateHome} />
-=======
               <ToolWorkspace
+                key={selectedTool.id}
                 tool={selectedTool}
                 onBack={handleNavigateHome}
                 onSelectTool={handleSelectTool}
               />
->>>>>>> origin/main
             </Suspense>
           )
         ) : (

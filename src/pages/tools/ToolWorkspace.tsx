@@ -37,9 +37,6 @@ import { CompletedView } from './CompletedView';
 import { Button } from '../../components/common/Button/Button';
 import { formatBytes, isValidFileType } from '../../utils/file';
 import { revokeObjectUrls } from '../../utils/disposableScope';
-<<<<<<< HEAD
-import { saveToolSession, loadToolSession, clearToolSession } from '../../utils/sessionStorageDb';
-=======
 import { sanitizeHtmlStrict } from '../../utils/fileSecurity';
 import {
   saveSessionState,
@@ -49,7 +46,6 @@ import {
   loadWorkspaceFiles,
   clearWorkspaceFiles,
 } from '../../utils/sessionState';
->>>>>>> origin/main
 import { loadPdfDocument, renderPageToCanvas } from '../../services/pdf/render';
 import { TOOL_HANDLERS } from '../../services/tools/toolRegistry';
 
@@ -490,25 +486,6 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({
     annotationTextNote,
   ]);
 
-  // Restore any opened file(s) from IndexedDB on browser refresh (StrictMode-safe)
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      const saved = await loadToolSession(tool.id);
-      if (cancelled || !saved || saved.files.length === 0) return;
-      await handleFilesSelected(saved.files, true);
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [tool.id]);
-
-  // Persist current file list to IndexedDB whenever files change
-  useEffect(() => {
-    if (files.length === 0) return;
-    void saveToolSession(tool.id, files);
-  }, [files, tool.id]);
-
   // Cleanup on unmount or reset
   useEffect(() => {
     return () => {
@@ -638,31 +615,21 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({
     }
   };
 
-<<<<<<< HEAD
-  const handleFilesSelected = async (newFiles: File[], isRestoring = false) => {
-=======
   const handleFilesSelected = async (
     newFiles: File[],
     options?: { preserveSession?: boolean }
   ) => {
->>>>>>> origin/main
     setErrorMessage(null);
     if (newFiles.length === 0) return;
 
     if (tool.acceptMultiple) {
-<<<<<<< HEAD
-      const combined = isRestoring ? newFiles : [...files, ...newFiles];
-=======
       const combined = options?.preserveSession ? newFiles : [...files, ...newFiles];
->>>>>>> origin/main
       setFiles(combined);
       setProcessingState('configured');
-      if (!isRestoring) void saveToolSession(tool.id, combined);
     } else {
       const single = newFiles[0]!;
       setFiles([single]);
       setProcessingState('configured');
-      if (!isRestoring) void saveToolSession(tool.id, [single]);
 
       const lowerName = single.name.toLowerCase();
 
@@ -1035,13 +1002,9 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({
     setDetectedFormFields([]);
     setFormFieldValues({});
     setDeskewManualAngle(0);
-<<<<<<< HEAD
-    void clearToolSession(tool.id);
-=======
     initialSnapshotRef.current = null;
     clearSessionState(sessionKey);
     void clearWorkspaceFiles(workspaceFilesKey);
->>>>>>> origin/main
   };
 
   // Execute PDF / Conversion action via ToolRegistry

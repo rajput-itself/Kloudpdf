@@ -25,9 +25,6 @@ import {
 import { loadPdfDocument, renderPageToDataUrl } from '../../services/pdf/render';
 import { downloadBlob } from '../../utils/file';
 import { revokeObjectUrls } from '../../utils/disposableScope';
-<<<<<<< HEAD
-import { saveToolSession, loadToolSession, clearToolSession } from '../../utils/sessionStorageDb';
-=======
 import {
   saveSessionState,
   loadSessionState,
@@ -35,7 +32,6 @@ import {
   loadWorkspaceFiles,
   clearWorkspaceFiles,
 } from '../../utils/sessionState';
->>>>>>> origin/main
 import './OCRWorkspace.css';
 
 interface OCRWorkspaceProps {
@@ -114,38 +110,6 @@ export const OCRWorkspace: React.FC<OCRWorkspaceProps> = ({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // Load document information on file selection
-<<<<<<< HEAD
-  const handleFileSelected = useCallback(async (selectedFile: File) => {
-    setFile(selectedFile);
-    setResult(null);
-    setErrorMessage(null);
-    setPageThumbnails({});
-    void saveToolSession(tool.id, [selectedFile]);
-
-    const isPdfFile =
-      selectedFile.type === 'application/pdf' || selectedFile.name.toLowerCase().endsWith('.pdf');
-    setIsPdf(isPdfFile);
-
-    if (isPdfFile) {
-      try {
-        const buffer = await selectedFile.arrayBuffer();
-        const pdf = await loadPdfDocument(buffer.slice(0));
-        setPageCount(pdf.numPages);
-        setSelectedPages(Array.from({ length: pdf.numPages }, (_, i) => i + 1));
-
-        // Render first few thumbnails for page preview
-        for (let i = 1; i <= Math.min(pdf.numPages, 10); i++) {
-          try {
-            const thumbUrl = await renderPageToDataUrl(pdf, i, 0.25);
-            setPageThumbnails((prev) => ({ ...prev, [i]: thumbUrl }));
-          } catch {
-            // Ignore thumbnail failure
-          }
-        }
-      } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : 'Could not read PDF';
-        setErrorMessage(`Failed to read document: ${msg}`);
-=======
   const handleFileSelected = useCallback(
     async (selectedFile: File, options?: { preserveSession?: boolean }) => {
       setFile(selectedFile);
@@ -154,7 +118,6 @@ export const OCRWorkspace: React.FC<OCRWorkspaceProps> = ({
       setPageThumbnails({});
       if (!options?.preserveSession) {
         void saveWorkspaceFiles('ocr', [selectedFile]);
->>>>>>> origin/main
       }
 
       const isPdfFile =
@@ -205,7 +168,7 @@ export const OCRWorkspace: React.FC<OCRWorkspaceProps> = ({
   }, [pageThumbnails]);
 
   useEffect(() => {
-    if (initialFile && !file) {
+    if (initialFile && !hasRestoredRef.current) {
       hasRestoredRef.current = true;
       handleFileSelected(initialFile);
       return;
@@ -219,20 +182,6 @@ export const OCRWorkspace: React.FC<OCRWorkspaceProps> = ({
       });
     }
   }, [initialFile, file, handleFileSelected]);
-
-  useEffect(() => {
-    if (initialFile || file) return;
-    let cancelled = false;
-    (async () => {
-      const saved = await loadToolSession(tool.id);
-      if (!cancelled && saved && saved.files[0]) {
-        await handleFileSelected(saved.files[0]);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [tool.id]);
 
   // Start OCR Recognition
   const handleStartOcr = async () => {
@@ -406,11 +355,7 @@ export const OCRWorkspace: React.FC<OCRWorkspaceProps> = ({
             onClick={() => {
               setFile(null);
               setResult(null);
-<<<<<<< HEAD
-              void clearToolSession(tool.id);
-=======
               void clearWorkspaceFiles('ocr');
->>>>>>> origin/main
             }}
             icon={<RotateCcw size={14} />}
           >

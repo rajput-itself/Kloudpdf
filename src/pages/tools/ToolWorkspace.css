@@ -892,7 +892,6 @@
   cursor: pointer;
 }
 
-<<<<<<< HEAD
 @media (max-width: 640px) {
   .doc-preview-box {
     padding: var(--space-3);
@@ -907,7 +906,9 @@
   .completed-item-footer {
     flex-wrap: wrap;
     gap: var(--space-1);
-=======
+  }
+}
+
 @media (max-width: 479px) {
   .workspace-sidebar-panel {
     padding: var(--space-4);
@@ -930,6 +931,5 @@
   .annotation-toolbar {
     gap: 4px;
     padding: var(--space-2);
->>>>>>> origin/main
   }
 }

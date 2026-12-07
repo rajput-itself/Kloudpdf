@@ -20,7 +20,6 @@ import { Button } from '../common/Button/Button';
 import { FileUpload } from '../FileUpload/FileUpload';
 import { ToolSeoSection } from '../SEO/ToolSeoSection';
 import { formatBytes, downloadBlob } from '../../utils/file';
-import { saveToolSession, loadToolSession, clearToolSession } from '../../utils/sessionStorageDb';
 import { loadPdfDocument, renderPageToCanvas } from '../../services/pdf/render';
 import {
   saveSessionState,
@@ -123,21 +122,6 @@ export const CompressWorkspace: React.FC<CompressWorkspaceProps> = ({
   const abortControllerRef = useRef<AbortController | null>(null);
   const fileBytesRef = useRef<Uint8Array | null>(null);
 
-  // Restore opened file after browser refresh
-  useEffect(() => {
-    if (initialFile || file) return;
-    let cancelled = false;
-    (async () => {
-      const saved = await loadToolSession(tool.id);
-      if (!cancelled && saved && saved.files[0]) {
-        setFile(saved.files[0]);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [initialFile, file, tool.id]);
-
   // Load initial file bytes
   useEffect(() => {
     if (file) {
@@ -145,7 +129,6 @@ export const CompressWorkspace: React.FC<CompressWorkspaceProps> = ({
         const bytes = new Uint8Array(buf);
         fileBytesRef.current = bytes;
         renderOriginalPreview();
-        void saveToolSession(tool.id, [file], { rawPrimaryBytes: bytes });
       });
     } else {
       fileBytesRef.current = null;
@@ -247,11 +230,7 @@ export const CompressWorkspace: React.FC<CompressWorkspaceProps> = ({
     setResult(null);
     setError(null);
     fileBytesRef.current = null;
-<<<<<<< HEAD
-    void clearToolSession(tool.id);
-=======
     void clearWorkspaceFiles('compress');
->>>>>>> origin/main
   };
 
   return (

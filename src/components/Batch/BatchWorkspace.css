@@ -34,12 +34,8 @@
 .batch-topbar-left {
   display: flex;
   align-items: center;
-<<<<<<< HEAD
-  gap: var(--space-3);
-=======
   gap: var(--space-4);
   min-width: 0;
->>>>>>> origin/main
 }
 
 .batch-title-box {
@@ -620,17 +616,16 @@
   }
 }
 
-<<<<<<< HEAD
 @media (max-width: 600px) {
   .batch-badge {
     display: none;
   }
-
-  .batch-item-card {
+  .progress-top-row {
     flex-wrap: wrap;
-    gap: var(--space-2);
-    padding: 10px 12px;
-=======
+    gap: 6px;
+  }
+}
+
 @media (max-width: 768px) {
   .batch-topbar {
     height: auto;
@@ -676,18 +671,11 @@
   .item-error-msg {
     max-width: 100%;
     white-space: normal;
->>>>>>> origin/main
   }
 
   .item-actions {
     width: 100%;
     justify-content: flex-end;
-  }
-<<<<<<< HEAD
-
-  .progress-top-row {
-    flex-wrap: wrap;
-    gap: 6px;
   }
 }
 
@@ -695,6 +683,4 @@
   .operation-tabs {
     grid-template-columns: 1fr;
   }
-=======
->>>>>>> origin/main
 }

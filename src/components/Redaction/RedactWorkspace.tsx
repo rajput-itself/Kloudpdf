@@ -21,9 +21,6 @@ import {
   RedactionResult,
 } from '../../services/pdf/redaction';
 import { downloadBlob } from '../../utils/file';
-<<<<<<< HEAD
-import { saveToolSession, loadToolSession, clearToolSession } from '../../utils/sessionStorageDb';
-=======
 import {
   saveSessionState,
   loadSessionState,
@@ -31,7 +28,6 @@ import {
   loadWorkspaceFiles,
   clearWorkspaceFiles,
 } from '../../utils/sessionState';
->>>>>>> origin/main
 import './RedactWorkspace.css';
 
 interface RedactWorkspaceProps {
@@ -92,29 +88,6 @@ export const RedactWorkspace: React.FC<RedactWorkspaceProps> = ({
   }, [redactionMode]);
 
   // Load document
-<<<<<<< HEAD
-  const handleFileSelected = useCallback(async (selectedFile: File) => {
-    setFile(selectedFile);
-    setResult(null);
-    setError(null);
-    setRedactions([]);
-    setCurrentPage(1);
-
-    try {
-      const buffer = await selectedFile.arrayBuffer();
-      const bytes = new Uint8Array(buffer);
-      fileBytesRef.current = bytes.slice();
-      void saveToolSession(tool.id, [selectedFile], { rawPrimaryBytes: bytes });
-      const pdf = await loadPdfDocument(bytes.slice());
-      setPdfDoc(pdf);
-      setPageCount(pdf.numPages);
-
-      const dims: { width: number; height: number }[] = [];
-      for (let i = 1; i <= pdf.numPages; i++) {
-        const p = await pdf.getPage(i);
-        const vp = p.getViewport({ scale: 1 });
-        dims.push({ width: vp.width, height: vp.height });
-=======
   const handleFileSelected = useCallback(
     async (selectedFile: File, options?: { preserveSession?: boolean }) => {
       setFile(selectedFile);
@@ -124,7 +97,6 @@ export const RedactWorkspace: React.FC<RedactWorkspaceProps> = ({
         setRedactions([]);
         setCurrentPage(1);
         void saveWorkspaceFiles('redact', [selectedFile]);
->>>>>>> origin/main
       }
 
       try {
@@ -154,7 +126,7 @@ export const RedactWorkspace: React.FC<RedactWorkspaceProps> = ({
   );
 
   useEffect(() => {
-    if (initialFile && !file) {
+    if (initialFile && !hasRestoredRef.current) {
       hasRestoredRef.current = true;
       handleFileSelected(initialFile);
       return;
@@ -168,20 +140,6 @@ export const RedactWorkspace: React.FC<RedactWorkspaceProps> = ({
       });
     }
   }, [initialFile, file, handleFileSelected]);
-
-  useEffect(() => {
-    if (initialFile || file) return;
-    let cancelled = false;
-    (async () => {
-      const saved = await loadToolSession(tool.id);
-      if (!cancelled && saved && saved.files[0]) {
-        await handleFileSelected(saved.files[0]);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [tool.id]);
 
   // Render current page onto canvas
   useEffect(() => {
@@ -396,11 +354,7 @@ export const RedactWorkspace: React.FC<RedactWorkspaceProps> = ({
               setRedactions([]);
               setCurrentPage(1);
               setResult(null);
-<<<<<<< HEAD
-              void clearToolSession(tool.id);
-=======
               void clearWorkspaceFiles('redact');
->>>>>>> origin/main
             }}
             icon={<RotateCcw size={14} />}
           >

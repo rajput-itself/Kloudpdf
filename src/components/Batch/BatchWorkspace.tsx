@@ -31,7 +31,6 @@ import { Button } from '../common/Button/Button';
 import { ToolSeoSection } from '../SEO/ToolSeoSection';
 import { formatBytes, downloadBlob } from '../../utils/file';
 import { getDeviceCapabilities } from '../../utils/deviceLimits';
-import { saveToolSession, loadToolSession, clearToolSession } from '../../utils/sessionStorageDb';
 import { ingestUserFiles } from '../../services/security/ingestFile';
 import {
   saveSessionState,
@@ -100,50 +99,6 @@ export const BatchWorkspace: React.FC<BatchWorkspaceProps> = ({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const hasHydratedBatchFilesRef = useRef<boolean>(false);
 
-<<<<<<< HEAD
-  // Load Presets & Restore Session Files on Mount
-  useEffect(() => {
-    const loaded = getBatchPresets();
-    setPresets(loaded);
-
-    let cancelled = false;
-    (async () => {
-      const saved = await loadToolSession(tool.id);
-      if (cancelled || !saved || saved.files.length === 0) return;
-      const restoredItems: BatchItem[] = saved.files.map((f, idx) => ({
-        id: `restored_${Date.now()}_${idx}`,
-        file: f,
-        name: f.name,
-        size: f.size,
-        status: 'pending',
-        progress: 0,
-        statusMessage: 'Ready',
-      }));
-      setItems(restoredItems);
-      for (const it of restoredItems) {
-        inspectPdfPageCount(it.file).then((count) => {
-          setItems((current) =>
-            current.map((curr) => (curr.id === it.id ? { ...curr, pageCount: count } : curr))
-          );
-        });
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [tool.id]);
-
-  // Persist batch file queue across browser reloads (only when queue membership changes)
-  const batchFilesKey = items.map((it) => `${it.id}:${it.name}:${it.size}`).join('|');
-  useEffect(() => {
-    if (items.length === 0) return;
-    void saveToolSession(
-      tool.id,
-      items.map((it) => it.file)
-    );
-  }, [batchFilesKey, tool.id]);
-=======
   useEffect(() => {
     saveSessionState('batch_operation', operation);
   }, [operation]);
@@ -180,7 +135,6 @@ export const BatchWorkspace: React.FC<BatchWorkspaceProps> = ({
       hasHydratedBatchFilesRef.current = true;
     });
   }, []);
->>>>>>> origin/main
 
   // Handle Preset Selection
   const handleSelectPreset = (presetId: string) => {
@@ -304,7 +258,6 @@ export const BatchWorkspace: React.FC<BatchWorkspaceProps> = ({
   const handleRemoveItem = (itemId: string) => {
     setItems((prev) => {
       const next = prev.filter((i) => i.id !== itemId);
-      if (next.length === 0) void clearToolSession(tool.id);
       return next;
     });
   };
