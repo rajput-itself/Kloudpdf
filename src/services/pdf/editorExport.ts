@@ -6,7 +6,11 @@
 
 import {
   PDFDocument,
+  PDFName,
+  PDFArray,
+  PDFString,
   rgb,
+  degrees,
   StandardFonts,
   PDFFont,
   PDFPage,
@@ -18,6 +22,11 @@ import {
   ShapeEditorObject,
   DrawingEditorObject,
   HighlightEditorObject,
+  WhiteoutEditorObject,
+  SymbolEditorObject,
+  LinkEditorObject,
+  FormFieldEditorObject,
+  StampEditorObject,
   NoteEditorObject,
   SignatureEditorObject,
   RedactionEditorObject,
@@ -69,6 +78,108 @@ class FontCache {
   }
 }
 
+function canEncodeWinAnsi(text: string, font: PDFFont): boolean {
+  try {
+    font.encodeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function toWinAnsiSafeText(line: string, font: PDFFont): string {
+  const normalized = line
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201C\u201D]/g, '"')
+    .replace(/[\u2013\u2014]/g, '-')
+    .replace(/\u2026/g, '...')
+    .replace(/\u2022/g, '*')
+    .replace(/\u00A0/g, ' ');
+  if (canEncodeWinAnsi(normalized, font)) {
+    return normalized;
+  }
+  let out = '';
+  for (const ch of normalized) {
+    out += canEncodeWinAnsi(ch, font) ? ch : '?';
+  }
+  return out;
+}
+
+/**
+ * Renders Unicode / non-WinAnsi text cleanly to a 3x high-DPI transparent PNG
+ * using browser font shaping so scripts like Hindi, CJK, Arabic, and symbols never turn into '?'.
+ */
+async function drawUnicodeTextAsImage(
+  pdfDoc: PDFDocument,
+  page: PDFPage,
+  obj: TextEditorObject,
+  coords: { x: number; y: number; width: number; height: number }
+): Promise<boolean> {
+  if (typeof document === 'undefined') return false;
+  const scale = 3;
+  const wPx = Math.max(40, Math.ceil(coords.width * scale));
+  const hPx = Math.max(20, Math.ceil(coords.height * scale));
+  const canvas = document.createElement('canvas');
+  canvas.width = wPx;
+  canvas.height = hPx;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return false;
+
+  ctx.clearRect(0, 0, wPx, hPx);
+  ctx.globalAlpha = obj.opacity ?? 1;
+  if (obj.backgroundColor && obj.backgroundColor !== 'transparent') {
+    ctx.fillStyle = obj.backgroundColor;
+    ctx.fillRect(0, 0, wPx, hPx);
+  }
+  ctx.fillStyle = obj.color || '#202124';
+  const fontStack =
+    obj.fontFamily === 'TimesRoman'
+      ? '"Times New Roman", Georgia, serif'
+      : obj.fontFamily === 'Courier'
+      ? '"Courier New", monospace'
+      : 'system-ui, -apple-system, "Segoe UI", sans-serif';
+  const fontSize = (obj.fontSize || 14) * scale;
+  ctx.font = `${obj.isItalic ? 'italic ' : ''}${obj.isBold ? 'bold ' : ''}${fontSize}px ${fontStack}`;
+  ctx.textBaseline = 'top';
+
+  const lines = (obj.text || '').split('\n');
+  const lineSpacing = fontSize * (obj.lineHeight || 1.25);
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!;
+    if (!line && lines.length > 1) continue;
+    let drawX = 0;
+    if (obj.textAlign === 'center') {
+      const m = ctx.measureText(line);
+      drawX = Math.max(0, (wPx - m.width) / 2);
+    } else if (obj.textAlign === 'right') {
+      const m = ctx.measureText(line);
+      drawX = Math.max(0, wPx - m.width);
+    }
+    ctx.fillText(line, drawX, i * lineSpacing);
+    if (obj.isUnderline && line.trim()) {
+      const m = ctx.measureText(line);
+      ctx.fillRect(drawX, i * lineSpacing + fontSize * 1.05, m.width, Math.max(2, scale * 1.2));
+    }
+  }
+
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+  canvas.width = 0;
+  canvas.height = 0;
+  if (!blob) return false;
+
+  const pngBytes = new Uint8Array(await blob.arrayBuffer());
+  const embedded = await pdfDoc.embedPng(pngBytes);
+  page.drawImage(embedded, {
+    x: coords.x,
+    y: coords.y,
+    width: coords.width,
+    height: coords.height,
+    opacity: obj.opacity ?? 1,
+  });
+  return true;
+}
+
 /**
  * Converts a base64 data URL to a Uint8Array byte buffer.
  */
@@ -88,6 +199,7 @@ function dataUrlToBytes(dataUrl: string): Uint8Array {
  * Draws text object on a PDF page with accurate multiline handling and font selection.
  */
 async function drawTextOnPage(
+  pdfDoc: PDFDocument,
   page: PDFPage,
   obj: TextEditorObject,
   fontCache: FontCache,
@@ -109,29 +221,66 @@ async function drawTextOnPage(
     obj.x,
     obj.y,
     obj.width || 100,
+    Math.max(totalTextHeight, obj.height || totalTextHeight),
+    pWidth,
+    pHeight,
+    rotation
+  );
+
+  // If text contains non-WinAnsi Unicode glyphs (e.g., Hindi, CJK, Arabic, emojis), render with browser Unicode shaping
+  const needsUnicode = lines.some((l) => {
+    const normalized = l
+      .replace(/[\u2018\u2019]/g, "'")
+      .replace(/[\u201C\u201D]/g, '"')
+      .replace(/[\u2013\u2014]/g, '-')
+      .replace(/\u2026/g, '...')
+      .replace(/\u2022/g, '*')
+      .replace(/\u00A0/g, ' ');
+    return !canEncodeWinAnsi(normalized, font);
+  });
+
+  if (needsUnicode && (await drawUnicodeTextAsImage(pdfDoc, page, obj, coords))) {
+    return;
+  }
+
+  // Standard WinAnsi vector text rendering
+  const vectorCoords = toPdfLibCoordinates(
+    obj.x,
+    obj.y,
+    obj.width || 100,
     totalTextHeight,
     pWidth,
     pHeight,
     rotation
   );
 
-  // In PDF coordinate space, each line is rendered from top of the box downward
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i]!;
-    if (!line && lines.length > 1) continue;
+  if (obj.backgroundColor && obj.backgroundColor !== 'transparent') {
+    const bg = hexToPdfRgb(obj.backgroundColor);
+    page.drawRectangle({
+      x: vectorCoords.x - 2,
+      y: vectorCoords.y - 2,
+      width: vectorCoords.width + 4,
+      height: vectorCoords.height + 4,
+      color: rgb(bg.r, bg.g, bg.b),
+      opacity: obj.opacity ?? 1,
+    });
+  }
 
-    let lineX = coords.x;
+  for (let i = 0; i < lines.length; i++) {
+    const rawLine = lines[i]!;
+    if (!rawLine && lines.length > 1) continue;
+    const line = toWinAnsiSafeText(rawLine, font);
+    const textWidth = font.widthOfTextAtSize(line, fontSize);
+
+    let lineX = vectorCoords.x;
     if (obj.textAlign === 'center') {
-      const textWidth = font.widthOfTextAtSize(line, fontSize);
-      lineX += Math.max(0, (coords.width - textWidth) / 2);
+      lineX += Math.max(0, (vectorCoords.width - textWidth) / 2);
     } else if (obj.textAlign === 'right') {
-      const textWidth = font.widthOfTextAtSize(line, fontSize);
-      lineX += Math.max(0, coords.width - textWidth);
+      lineX += Math.max(0, vectorCoords.width - textWidth);
     }
 
-    // Baseline calculation: coords.y is bottom of the total bounding box.
-    // The top line starts at coords.y + totalTextHeight - lineSpacing.
-    const lineY = coords.y + (totalTextHeight - (i + 1) * lineSpacing) + (lineSpacing - fontSize);
+    const lineY =
+      vectorCoords.y + (totalTextHeight - (i + 1) * lineSpacing) + (lineSpacing - fontSize);
 
     page.drawText(line, {
       x: lineX,
@@ -141,6 +290,17 @@ async function drawTextOnPage(
       color,
       opacity: obj.opacity ?? 1,
     });
+
+    if (obj.isUnderline && line.trim()) {
+      const underlineY = lineY - Math.max(1.5, fontSize * 0.12);
+      page.drawLine({
+        start: { x: lineX, y: underlineY },
+        end: { x: lineX + textWidth, y: underlineY },
+        thickness: Math.max(0.8, fontSize * 0.065),
+        color,
+        opacity: obj.opacity ?? 1,
+      });
+    }
   }
 }
 
@@ -183,11 +343,33 @@ async function drawImageOnPage(
     rotation
   );
 
+  const rotDeg = ((obj.rotation || 0) % 360 + 360) % 360;
+  if (rotDeg === 0) {
+    page.drawImage(embeddedImage, {
+      x: coords.x,
+      y: coords.y,
+      width: coords.width,
+      height: coords.height,
+      opacity: obj.opacity ?? 1,
+    });
+    return;
+  }
+
+  // Match CSS transform-origin: center center with clockwise screen rotation
+  const cx = coords.x + coords.width / 2;
+  const cy = coords.y + coords.height / 2;
+  const rad = (-rotDeg * Math.PI) / 180;
+  const dx = -coords.width / 2;
+  const dy = -coords.height / 2;
+  const rotatedX = cx + dx * Math.cos(rad) - dy * Math.sin(rad);
+  const rotatedY = cy + dx * Math.sin(rad) + dy * Math.cos(rad);
+
   page.drawImage(embeddedImage, {
-    x: coords.x,
-    y: coords.y,
+    x: rotatedX,
+    y: rotatedY,
     width: coords.width,
     height: coords.height,
+    rotate: degrees(-rotDeg),
     opacity: obj.opacity ?? 1,
   });
 }
@@ -307,6 +489,30 @@ function drawShapeOnPage(
       page.drawLine({
         start: { x: endX, y: endY },
         end: { x: x2, y: y2 },
+        thickness: strokeWidth,
+        color: strokeColor,
+        opacity,
+      });
+      break;
+    }
+
+    case 'underline': {
+      const yPos = coords.y + Math.min(2, coords.height / 4);
+      page.drawLine({
+        start: { x: coords.x, y: yPos },
+        end: { x: coords.x + coords.width, y: yPos },
+        thickness: strokeWidth,
+        color: strokeColor,
+        opacity,
+      });
+      break;
+    }
+
+    case 'strikethrough': {
+      const yPos = coords.y + coords.height / 2;
+      page.drawLine({
+        start: { x: coords.x, y: yPos },
+        end: { x: coords.x + coords.width, y: yPos },
         thickness: strokeWidth,
         color: strokeColor,
         opacity,
@@ -435,8 +641,9 @@ async function drawNoteOnPage(
   const lineSpacing = 13;
 
   for (let i = 0; i < lines.length; i++) {
-    const line = lines[i]!;
-    const lineY = coords.y + coords.height - headerHeight - 12 - i * lineSpacing;
+    const rawLine = lines[i]!;
+    const line = toWinAnsiSafeText(rawLine, font);
+    const lineY = coords.y + (coords.height - headerHeight - 12 - i * lineSpacing);
     if (lineY < coords.y + 4) break;
 
     page.drawText(line, {
@@ -478,12 +685,352 @@ async function drawSignatureOnPage(
     rotation
   );
 
+  const rotDeg = ((obj.rotation || 0) % 360 + 360) % 360;
+  if (rotDeg === 0) {
+    page.drawImage(embeddedImage, {
+      x: coords.x,
+      y: coords.y,
+      width: coords.width,
+      height: coords.height,
+      opacity: obj.opacity ?? 1,
+    });
+    return;
+  }
+
+  // Match CSS transform-origin: center center with clockwise screen rotation
+  const cx = coords.x + coords.width / 2;
+  const cy = coords.y + coords.height / 2;
+  const rad = (-rotDeg * Math.PI) / 180;
+  const dx = -coords.width / 2;
+  const dy = -coords.height / 2;
+  const rotatedX = cx + dx * Math.cos(rad) - dy * Math.sin(rad);
+  const rotatedY = cy + dx * Math.sin(rad) + dy * Math.cos(rad);
+
   page.drawImage(embeddedImage, {
+    x: rotatedX,
+    y: rotatedY,
+    width: coords.width,
+    height: coords.height,
+    rotate: degrees(-rotDeg),
+    opacity: obj.opacity ?? 1,
+  });
+}
+
+function drawWhiteoutOnPage(
+  page: PDFPage,
+  obj: WhiteoutEditorObject,
+  pWidth: number,
+  pHeight: number,
+  rotation: number
+): void {
+  const { r, g, b } = hexToPdfRgb(obj.color || '#ffffff');
+  const coords = toPdfLibCoordinates(
+    obj.x,
+    obj.y,
+    obj.width,
+    obj.height,
+    pWidth,
+    pHeight,
+    rotation
+  );
+
+  page.drawRectangle({
     x: coords.x,
     y: coords.y,
     width: coords.width,
     height: coords.height,
+    color: rgb(r, g, b),
     opacity: obj.opacity ?? 1,
+  });
+}
+
+function drawSymbolOnPage(
+  page: PDFPage,
+  obj: SymbolEditorObject,
+  pWidth: number,
+  pHeight: number,
+  rotation: number
+): void {
+  const { r, g, b } = hexToPdfRgb(obj.color || '#137333');
+  const color = rgb(r, g, b);
+  const opacity = obj.opacity ?? 1;
+  const coords = toPdfLibCoordinates(
+    obj.x,
+    obj.y,
+    obj.width,
+    obj.height,
+    pWidth,
+    pHeight,
+    rotation
+  );
+  const strokeWidth = obj.strokeWidth || Math.max(1.8, Math.min(coords.width, coords.height) * 0.14);
+
+  if (obj.symbol === 'check') {
+    const p1 = { x: coords.x + coords.width * 0.16, y: coords.y + coords.height * 0.48 };
+    const p2 = { x: coords.x + coords.width * 0.4, y: coords.y + coords.height * 0.22 };
+    const p3 = { x: coords.x + coords.width * 0.86, y: coords.y + coords.height * 0.8 };
+    page.drawLine({ start: p1, end: p2, thickness: strokeWidth, color, opacity });
+    page.drawLine({ start: p2, end: p3, thickness: strokeWidth, color, opacity });
+  } else if (obj.symbol === 'cross') {
+    page.drawLine({
+      start: { x: coords.x + coords.width * 0.2, y: coords.y + coords.height * 0.2 },
+      end: { x: coords.x + coords.width * 0.8, y: coords.y + coords.height * 0.8 },
+      thickness: strokeWidth,
+      color,
+      opacity,
+    });
+    page.drawLine({
+      start: { x: coords.x + coords.width * 0.2, y: coords.y + coords.height * 0.8 },
+      end: { x: coords.x + coords.width * 0.8, y: coords.y + coords.height * 0.2 },
+      thickness: strokeWidth,
+      color,
+      opacity,
+    });
+  } else {
+    page.drawEllipse({
+      x: coords.x + coords.width / 2,
+      y: coords.y + coords.height / 2,
+      xScale: coords.width * 0.34,
+      yScale: coords.height * 0.34,
+      color,
+      opacity,
+    });
+  }
+}
+
+function sanitizeHrefUrl(raw: string): string | null {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return null;
+  if (/^(javascript|data|vbscript):/i.test(trimmed)) return null;
+  if (/^(https?:\/\/|mailto:)/i.test(trimmed)) return trimmed;
+  return `https://${trimmed}`;
+}
+
+function drawLinkOnPage(
+  pdfDoc: PDFDocument,
+  page: PDFPage,
+  obj: LinkEditorObject,
+  pWidth: number,
+  pHeight: number,
+  rotation: number
+): void {
+  const coords = toPdfLibCoordinates(
+    obj.x,
+    obj.y,
+    obj.width,
+    obj.height,
+    pWidth,
+    pHeight,
+    rotation
+  );
+
+  if (obj.showBorder) {
+    const { r, g, b } = hexToPdfRgb(obj.borderColor || '#1a73e8');
+    page.drawRectangle({
+      x: coords.x,
+      y: coords.y,
+      width: coords.width,
+      height: coords.height,
+      borderColor: rgb(r, g, b),
+      borderWidth: 1,
+      opacity: 0.7,
+    });
+  }
+
+  const rect = [coords.x, coords.y, coords.x + coords.width, coords.y + coords.height];
+  let safeUrl: string | null = null;
+  if (obj.linkType !== 'page') {
+    safeUrl = sanitizeHrefUrl(obj.url);
+    if (!safeUrl) return;
+  }
+
+  const annotDict =
+    obj.linkType === 'page'
+      ? pdfDoc.context.obj({
+          Type: 'Annot',
+          Subtype: 'Link',
+          Rect: rect,
+          Border: [0, 0, 0],
+          Dest: [
+            pdfDoc.getPage(Math.max(0, Math.min(pdfDoc.getPageCount() - 1, (obj.targetPage || 1) - 1))).ref,
+            PDFName.of('Fit'),
+          ],
+        })
+      : pdfDoc.context.obj({
+          Type: 'Annot',
+          Subtype: 'Link',
+          Rect: rect,
+          Border: [0, 0, 0],
+          A: {
+            Type: 'Action',
+            S: 'URI',
+            URI: PDFString.of(safeUrl!),
+          },
+        });
+
+  const annotRef = pdfDoc.context.register(annotDict);
+  const existingAnnots = page.node.lookup(PDFName.of('Annots'));
+  if (existingAnnots instanceof PDFArray) {
+    existingAnnots.push(annotRef);
+  } else {
+    page.node.set(PDFName.of('Annots'), pdfDoc.context.obj([annotRef]));
+  }
+}
+
+function drawFormFieldOnPage(
+  pdfDoc: PDFDocument,
+  page: PDFPage,
+  obj: FormFieldEditorObject,
+  usedNames: Set<string>,
+  pWidth: number,
+  pHeight: number,
+  rotation: number
+): void {
+  const form = pdfDoc.getForm();
+  const baseName = (obj.fieldName || `field_${obj.fieldType}`).replace(/[^a-zA-Z0-9_.-]/g, '_');
+
+  const coords = toPdfLibCoordinates(
+    obj.x,
+    obj.y,
+    obj.width,
+    obj.height,
+    pWidth,
+    pHeight,
+    rotation
+  );
+
+  if (obj.fieldType === 'radio') {
+    let radioGroup: ReturnType<typeof form.createRadioGroup>;
+    try {
+      radioGroup = form.getRadioGroup(baseName);
+    } catch {
+      radioGroup = form.createRadioGroup(baseName);
+    }
+    const optVal = (obj.radioValue || obj.defaultValue || `opt_${obj.id.slice(-4)}`).trim();
+    radioGroup.addOptionToPage(optVal, page, {
+      x: coords.x,
+      y: coords.y,
+      width: coords.width,
+      height: coords.height,
+      borderWidth: 1,
+      borderColor: rgb(0.25, 0.25, 0.28),
+      backgroundColor: rgb(1, 1, 1),
+    });
+    if (obj.isChecked) {
+      try {
+        radioGroup.select(optVal);
+      } catch {
+        // Ignore if option value invalid
+      }
+    }
+    if (obj.isRequired) radioGroup.enableRequired();
+    return;
+  }
+
+  let uniqueName = baseName;
+  let counter = 2;
+  while (usedNames.has(uniqueName)) {
+    uniqueName = `${baseName}_${counter++}`;
+  }
+  usedNames.add(uniqueName);
+
+  if (obj.fieldType === 'checkbox') {
+    const cb = form.createCheckBox(uniqueName);
+    if (obj.isChecked) cb.check();
+    if (obj.isRequired) cb.enableRequired();
+    cb.addToPage(page, {
+      x: coords.x,
+      y: coords.y,
+      width: coords.width,
+      height: coords.height,
+      borderWidth: 1,
+      borderColor: rgb(0.25, 0.25, 0.28),
+      backgroundColor: rgb(1, 1, 1),
+    });
+  } else if (obj.fieldType === 'dropdown') {
+    const dd = form.createDropdown(uniqueName);
+    const opts = obj.options && obj.options.length > 0 ? obj.options : ['Option 1', 'Option 2'];
+    dd.addOptions(opts);
+    if (obj.defaultValue && opts.includes(obj.defaultValue)) {
+      dd.select(obj.defaultValue);
+    }
+    if (obj.isRequired) dd.enableRequired();
+    dd.addToPage(page, {
+      x: coords.x,
+      y: coords.y,
+      width: coords.width,
+      height: coords.height,
+      borderWidth: 1,
+      borderColor: rgb(0.25, 0.25, 0.28),
+      backgroundColor: rgb(1, 1, 1),
+    });
+  } else {
+    const tf = form.createTextField(uniqueName);
+    if (obj.defaultValue) tf.setText(obj.defaultValue);
+    if (obj.fontSize) tf.setFontSize(obj.fontSize);
+    if (obj.isRequired) tf.enableRequired();
+    tf.addToPage(page, {
+      x: coords.x,
+      y: coords.y,
+      width: coords.width,
+      height: coords.height,
+      borderWidth: 1,
+      borderColor: rgb(0.25, 0.25, 0.28),
+      backgroundColor: rgb(1, 1, 1),
+    });
+  }
+}
+
+async function drawStampOnPage(
+  page: PDFPage,
+  obj: StampEditorObject,
+  fontCache: FontCache,
+  pWidth: number,
+  pHeight: number,
+  rotation: number
+): Promise<void> {
+  const coords = toPdfLibCoordinates(
+    obj.x,
+    obj.y,
+    obj.width,
+    obj.height,
+    pWidth,
+    pHeight,
+    rotation
+  );
+  const { r, g, b } = hexToPdfRgb(obj.color || '#d93025');
+  const stampColor = rgb(r, g, b);
+  const opacity = obj.opacity ?? 0.92;
+  const boldFont = await fontCache.getFont('Helvetica', true, false);
+  const label = toWinAnsiSafeText((obj.label || 'APPROVED').toUpperCase(), boldFont);
+
+  page.drawRectangle({
+    x: coords.x,
+    y: coords.y,
+    width: coords.width,
+    height: coords.height,
+    borderColor: stampColor,
+    borderWidth: Math.max(1.5, Math.min(3, coords.height * 0.08)),
+    color: stampColor,
+    opacity: opacity * 0.1,
+    borderOpacity: opacity,
+  });
+
+  const maxTextW = Math.max(20, coords.width - 10);
+  let fontSize = Math.max(8, Math.min(20, coords.height * 0.48));
+  let tw = boldFont.widthOfTextAtSize(label, fontSize);
+  if (tw > maxTextW && tw > 0) {
+    fontSize = Math.max(7, fontSize * (maxTextW / tw));
+    tw = boldFont.widthOfTextAtSize(label, fontSize);
+  }
+
+  page.drawText(label, {
+    x: coords.x + Math.max(4, (coords.width - tw) / 2),
+    y: coords.y + Math.max(3, (coords.height - fontSize * 0.72) / 2),
+    size: fontSize,
+    font: boldFont,
+    color: stampColor,
+    opacity,
   });
 }
 
@@ -526,6 +1073,14 @@ export async function exportEditedPdf(
 
   const pdfDoc = await PDFDocument.load(safeBytes, { ignoreEncryption: true });
   const fontCache = new FontCache(pdfDoc);
+  const usedFormNames = new Set<string>();
+  try {
+    for (const f of pdfDoc.getForm().getFields()) {
+      usedFormNames.add(f.getName());
+    }
+  } catch {
+    // Ignore if document has no existing AcroForm
+  }
 
   const totalPages = pdfDoc.getPageCount();
   const pendingRedactions: RedactionArea[] = [];
@@ -563,7 +1118,7 @@ export async function exportEditedPdf(
     for (const item of pageItems) {
       switch (item.type) {
         case 'text':
-          await drawTextOnPage(page, item as TextEditorObject, fontCache, pWidth, pHeight, rotation);
+          await drawTextOnPage(pdfDoc, page, item as TextEditorObject, fontCache, pWidth, pHeight, rotation);
           break;
         case 'image':
           await drawImageOnPage(pdfDoc, page, item as ImageEditorObject, pWidth, pHeight, rotation);
@@ -572,6 +1127,8 @@ export async function exportEditedPdf(
         case 'circle':
         case 'line':
         case 'arrow':
+        case 'underline':
+        case 'strikethrough':
           drawShapeOnPage(page, item as ShapeEditorObject, pWidth, pHeight, rotation);
           break;
         case 'drawing':
@@ -579,6 +1136,21 @@ export async function exportEditedPdf(
           break;
         case 'highlight':
           drawHighlightOnPage(page, item as HighlightEditorObject, pWidth, pHeight, rotation);
+          break;
+        case 'whiteout':
+          drawWhiteoutOnPage(page, item as WhiteoutEditorObject, pWidth, pHeight, rotation);
+          break;
+        case 'symbol':
+          drawSymbolOnPage(page, item as SymbolEditorObject, pWidth, pHeight, rotation);
+          break;
+        case 'link':
+          drawLinkOnPage(pdfDoc, page, item as LinkEditorObject, pWidth, pHeight, rotation);
+          break;
+        case 'form-field':
+          drawFormFieldOnPage(pdfDoc, page, item as FormFieldEditorObject, usedFormNames, pWidth, pHeight, rotation);
+          break;
+        case 'stamp':
+          await drawStampOnPage(page, item as StampEditorObject, fontCache, pWidth, pHeight, rotation);
           break;
         case 'note':
           await drawNoteOnPage(page, item as NoteEditorObject, fontCache, pWidth, pHeight, rotation);

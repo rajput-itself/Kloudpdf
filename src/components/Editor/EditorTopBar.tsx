@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   ArrowLeft,
   Undo2,
@@ -14,6 +14,9 @@ import {
   FileCheck2,
   Tag,
   CheckSquare,
+  ChevronDown,
+  SlidersHorizontal,
+  Crop,
 } from 'lucide-react';
 import { Button } from '../common/Button/Button';
 import './EditorTopBar.css';
@@ -24,7 +27,7 @@ interface EditorTopBarProps {
   canRedo: boolean;
   onUndo: () => void;
   onRedo: () => void;
-  zoom: number; // 0.5 to 2.0
+  zoom: number; // 0.4 to 2.5
   onZoomChange: (newZoom: number) => void;
   onFitWidth: () => void;
   onResetZoom: () => void;
@@ -40,6 +43,7 @@ interface EditorTopBarProps {
   onFlatten?: () => void;
   onOpenMetadata?: () => void;
   onOpenValidation?: () => void;
+  onOpenCropModal?: () => void;
 }
 
 export const EditorTopBar: React.FC<EditorTopBarProps> = ({
@@ -64,16 +68,43 @@ export const EditorTopBar: React.FC<EditorTopBarProps> = ({
   onFlatten,
   onOpenMetadata,
   onOpenValidation,
+  onOpenCropModal,
 }) => {
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const moreMenuRef = useRef<HTMLDivElement | null>(null);
   const zoomPercentage = Math.round(zoom * 100);
 
+  useEffect(() => {
+    if (!moreMenuOpen) return;
+    const handleOutside = (e: MouseEvent | TouchEvent) => {
+      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) {
+        setMoreMenuOpen(false);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMoreMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('touchstart', handleOutside);
+    window.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('touchstart', handleOutside);
+      window.removeEventListener('keydown', handleEsc);
+    };
+  }, [moreMenuOpen]);
+
   const handleZoomIn = () => {
-    onZoomChange(Math.min(2.5, zoom + 0.15));
+    onZoomChange(Math.min(2.5, Number((zoom + 0.15).toFixed(2))));
   };
 
   const handleZoomOut = () => {
-    onZoomChange(Math.max(0.4, zoom - 0.15));
+    onZoomChange(Math.max(0.4, Number((zoom - 0.15).toFixed(2))));
   };
+
+  const hasDocTools = Boolean(
+    onOpenFormFill || onOpenMetadata || onOpenValidation || onFlatten || onOpenOcr || onOpenCropModal
+  );
 
   return (
     <header className="editor-topbar">
@@ -90,10 +121,10 @@ export const EditorTopBar: React.FC<EditorTopBarProps> = ({
           <span className="back-text">Tools</span>
         </button>
 
-        <div className="topbar-divider" />
+        <div className="topbar-divider topbar-hide-xs" />
 
         <div className="topbar-doc-info" title={documentName}>
-          <FileText size={18} className="doc-icon text-primary" />
+          <FileText size={17} className="doc-icon text-primary topbar-hide-xs" />
           <span className="doc-title">{documentName || 'Document.pdf'}</span>
           {hasEdits && <span className="doc-unsaved-badge">Modified</span>}
         </div>
@@ -125,9 +156,9 @@ export const EditorTopBar: React.FC<EditorTopBarProps> = ({
           </button>
         </div>
 
-        <div className="topbar-divider" />
+        <div className="topbar-divider topbar-hide-sm" />
 
-        {/* Zoom controls */}
+        {/* Zoom controls (compact on mobile, full on desktop) */}
         <div className="topbar-zoom-group">
           <button
             type="button"
@@ -162,7 +193,7 @@ export const EditorTopBar: React.FC<EditorTopBarProps> = ({
 
           <button
             type="button"
-            className="topbar-icon-btn"
+            className="topbar-icon-btn topbar-fit-btn"
             onClick={onFitWidth}
             title="Fit to Page Width"
             aria-label="Fit to Width"
@@ -172,72 +203,225 @@ export const EditorTopBar: React.FC<EditorTopBarProps> = ({
         </div>
       </div>
 
-      {/* Right section: Reset edits & Download PDF */}
+      {/* Right section: Document tools, Reset edits & Download PDF */}
       <div className="topbar-right">
-        {onOpenFormFill && (
-          <button
-            type="button"
-            className={`topbar-tool-pill ${hasForm ? 'highlight-form' : ''}`}
-            onClick={onOpenFormFill}
-            title={hasForm ? 'Interactive AcroForm fields detected. Fill & Edit Forms' : 'Inspect Form Fields'}
-          >
-            <CheckSquare size={14} />
-            <span className="pill-text">Forms</span>
-            {hasForm && <span className="pill-dot" />}
-          </button>
-        )}
+        {/* Wide desktop inline pills */}
+        <div className="topbar-inline-pills">
+          {onOpenFormFill && (
+            <button
+              type="button"
+              className={`topbar-tool-pill ${hasForm ? 'highlight-form' : ''}`}
+              onClick={onOpenFormFill}
+              title={hasForm ? 'Interactive AcroForm fields detected. Fill & Edit Forms' : 'Inspect Form Fields'}
+            >
+              <CheckSquare size={14} />
+              <span className="pill-text">Forms</span>
+              {hasForm && <span className="pill-dot" />}
+            </button>
+          )}
 
-        {onOpenMetadata && (
-          <button
-            type="button"
-            className="topbar-tool-pill"
-            onClick={onOpenMetadata}
-            title="View and Edit Document Metadata"
-          >
-            <Tag size={14} />
-            <span className="pill-text">Metadata</span>
-          </button>
-        )}
+          {onOpenMetadata && (
+            <button
+              type="button"
+              className="topbar-tool-pill"
+              onClick={onOpenMetadata}
+              title="View and Edit Document Metadata"
+            >
+              <Tag size={14} />
+              <span className="pill-text">Metadata</span>
+            </button>
+          )}
 
-        {onOpenValidation && (
-          <button
-            type="button"
-            className="topbar-tool-pill"
-            onClick={onOpenValidation}
-            title="Validate PDF Structure and Security Posture"
-          >
-            <FileCheck2 size={14} />
-            <span className="pill-text">Validate</span>
-          </button>
-        )}
+          {onOpenValidation && (
+            <button
+              type="button"
+              className="topbar-tool-pill"
+              onClick={onOpenValidation}
+              title="Validate PDF Structure and Security Posture"
+            >
+              <FileCheck2 size={14} />
+              <span className="pill-text">Validate</span>
+            </button>
+          )}
 
-        {onFlatten && (
-          <button
-            type="button"
-            className="topbar-tool-pill"
-            onClick={onFlatten}
-            title="Flatten all form fields and annotations into static artwork"
-          >
-            <Layers size={14} />
-            <span className="pill-text">Flatten</span>
-          </button>
-        )}
+          {onOpenCropModal && (
+            <button
+              type="button"
+              className="topbar-tool-pill"
+              onClick={onOpenCropModal}
+              title="Crop Page Margins"
+            >
+              <Crop size={14} />
+              <span className="pill-text">Crop</span>
+            </button>
+          )}
 
-        {onOpenOcr && (
-          <button
-            type="button"
-            className={`topbar-ocr-btn ${isScannedDetected ? 'scanned-highlight' : ''}`}
-            onClick={onOpenOcr}
-            title={
-              isScannedDetected
-                ? 'Scanned page detected! Click to recognize text (OCR)'
-                : 'Recognize text on page (OCR)'
-            }
-          >
-            <ScanText size={15} />
-            <span className="ocr-btn-text">Recognize Text</span>
-            {isScannedDetected && <span className="ocr-pulse-dot" />}
-          </button>
+          {onFlatten && (
+            <button
+              type="button"
+              className="topbar-tool-pill"
+              onClick={onFlatten}
+              title="Flatten all form fields and annotations into static artwork"
+            >
+              <Layers size={14} />
+              <span className="pill-text">Flatten</span>
+            </button>
+          )}
+
+          {onOpenOcr && (
+            <button
+              type="button"
+              className={`topbar-ocr-btn ${isScannedDetected ? 'scanned-highlight' : ''}`}
+              onClick={onOpenOcr}
+              title={
+                isScannedDetected
+                  ? 'Scanned page detected! Click to recognize text (OCR)'
+                  : 'Recognize text on page (OCR)'
+              }
+            >
+              <ScanText size={15} />
+              <span className="ocr-btn-text">Recognize Text</span>
+              {isScannedDetected && <span className="ocr-pulse-dot" />}
+            </button>
+          )}
+        </div>
+
+        {/* Compact "Doc Tools" dropdown for medium desktop, tablet & phone (< 1240px) */}
+        {hasDocTools && (
+          <div className="topbar-more-container" ref={moreMenuRef}>
+            <button
+              type="button"
+              className={`topbar-tool-pill topbar-more-btn ${hasForm || isScannedDetected ? 'highlight-form' : ''}`}
+              onClick={() => setMoreMenuOpen((prev) => !prev)}
+              aria-expanded={moreMenuOpen}
+              aria-label="Document actions"
+              title="Forms, Metadata, Validate, Flatten & OCR"
+            >
+              <SlidersHorizontal size={15} />
+              <span className="more-label">Doc</span>
+              {(hasForm || isScannedDetected) && <span className="pill-dot" />}
+              <ChevronDown size={13} />
+            </button>
+
+            {moreMenuOpen && (
+              <div className="topbar-more-menu" role="menu">
+                {onOpenFormFill && (
+                  <button
+                    type="button"
+                    className="topbar-more-item"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      onOpenFormFill();
+                    }}
+                  >
+                    <CheckSquare size={15} />
+                    <span>Forms {hasForm ? '(Detected)' : ''}</span>
+                  </button>
+                )}
+                {onOpenMetadata && (
+                  <button
+                    type="button"
+                    className="topbar-more-item"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      onOpenMetadata();
+                    }}
+                  >
+                    <Tag size={15} />
+                    <span>Metadata</span>
+                  </button>
+                )}
+                {onOpenValidation && (
+                  <button
+                    type="button"
+                    className="topbar-more-item"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      onOpenValidation();
+                    }}
+                  >
+                    <FileCheck2 size={15} />
+                    <span>Validate Security</span>
+                  </button>
+                )}
+                {onOpenCropModal && (
+                  <button
+                    type="button"
+                    className="topbar-more-item"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      onOpenCropModal();
+                    }}
+                  >
+                    <Crop size={15} />
+                    <span>Crop Pages</span>
+                  </button>
+                )}
+                {onOpenCropModal && (
+            <button
+              type="button"
+              className="topbar-tool-pill"
+              onClick={onOpenCropModal}
+              title="Crop Page Margins"
+            >
+              <Crop size={14} />
+              <span className="pill-text">Crop</span>
+            </button>
+          )}
+
+          {onFlatten && (
+                  <button
+                    type="button"
+                    className="topbar-more-item"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      onFlatten();
+                    }}
+                  >
+                    <Layers size={15} />
+                    <span>Flatten PDF</span>
+                  </button>
+                )}
+                {onOpenOcr && (
+                  <button
+                    type="button"
+                    className="topbar-more-item"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      onOpenOcr();
+                    }}
+                  >
+                    <ScanText size={15} />
+                    <span>Recognize Text (OCR)</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="topbar-more-item topbar-more-fit-item"
+                  onClick={() => {
+                    setMoreMenuOpen(false);
+                    onFitWidth();
+                  }}
+                >
+                  <Maximize2 size={15} />
+                  <span>Fit Page Width</span>
+                </button>
+                {hasEdits && (
+                  <button
+                    type="button"
+                    className="topbar-more-item topbar-more-danger"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      onResetEdits();
+                    }}
+                  >
+                    <RotateCcw size={15} />
+                    <span>Reset All Edits</span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
         )}
 
         {hasEdits && (
@@ -261,11 +445,11 @@ export const EditorTopBar: React.FC<EditorTopBarProps> = ({
           isLoading={isExporting}
         >
           {isExporting ? (
-            'Exporting...'
+            <span className="download-text-short">...</span>
           ) : (
             <>
               <span className="download-text-full">Download PDF</span>
-              <span className="download-text-short">Export</span>
+              <span className="download-text-short">Save</span>
             </>
           )}
         </Button>

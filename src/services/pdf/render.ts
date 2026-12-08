@@ -25,6 +25,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = configureWorkerSrc();
 export interface RenderPageOptions {
   scale?: number;
   rotation?: number;
+  signal?: AbortSignal;
 }
 
 /**
@@ -83,8 +84,16 @@ export async function loadPdfDocument(data: ArrayBuffer | Uint8Array) {
   }
 }
 
+interface CanvasRenderState {
+  renderId: number;
+  pendingTask?: { cancel: () => void; promise: Promise<unknown> };
+}
+
+const activeCanvasStates = new WeakMap<HTMLCanvasElement, CanvasRenderState>();
+
 /**
- * Renders a specific page of a PDF onto an HTML Canvas element
+ * Renders a specific page of a PDF onto an HTML Canvas element,
+ * strictly serializing per-canvas access and cancelling any prior in-flight render.
  */
 export async function renderPageToCanvas(
   pdfDoc: pdfjsLib.PDFDocumentProxy,
@@ -92,7 +101,33 @@ export async function renderPageToCanvas(
   canvas: HTMLCanvasElement,
   options: RenderPageOptions = {}
 ): Promise<{ width: number; height: number }> {
+  if (options.signal?.aborted) {
+    return { width: 0, height: 0 };
+  }
+
+  const prevState = activeCanvasStates.get(canvas);
+  const myRenderId = (prevState?.renderId ?? 0) + 1;
+  const state: CanvasRenderState = { renderId: myRenderId };
+  activeCanvasStates.set(canvas, state);
+
+  // Cancel and wait for any active task on this exact canvas so PDF.js never interleaves transforms
+  if (prevState?.pendingTask) {
+    try {
+      prevState.pendingTask.cancel();
+    } catch {
+      // Ignore cancellation errors on finished tasks
+    }
+    await prevState.pendingTask.promise.catch(() => undefined);
+    if (options.signal?.aborted || activeCanvasStates.get(canvas)?.renderId !== myRenderId) {
+      return { width: 0, height: 0 };
+    }
+  }
+
   const page = await pdfDoc.getPage(pageNumber);
+  if (options.signal?.aborted || activeCanvasStates.get(canvas)?.renderId !== myRenderId) {
+    return { width: 0, height: 0 };
+  }
+
   const scale = options.scale ?? 0.8;
   const rotation = options.rotation ?? 0;
 
@@ -114,6 +149,8 @@ export async function renderPageToCanvas(
   canvas.style.width = `${Math.floor(viewport.width)}px`;
   canvas.style.height = `${Math.floor(viewport.height)}px`;
 
+  // Guarantee clean identity transform before applying DPR scale (prevents inverted/mirrored Y-axis)
+  context.setTransform(1, 0, 0, 1, 0, 0);
   context.save();
   context.scale(outputScale, outputScale);
 
@@ -122,8 +159,28 @@ export async function renderPageToCanvas(
     viewport: viewport,
   };
 
-  await page.render(renderContext).promise;
-  context.restore();
+  const renderTask = page.render(renderContext);
+  state.pendingTask = renderTask;
+
+  const onAbort = () => {
+    try {
+      renderTask.cancel();
+    } catch {
+      // Ignore cancellation error
+    }
+  };
+  options.signal?.addEventListener('abort', onAbort, { once: true });
+
+  try {
+    await renderTask.promise;
+  } finally {
+    options.signal?.removeEventListener('abort', onAbort);
+    if (state.pendingTask === renderTask) {
+      state.pendingTask = undefined;
+    }
+    context.restore();
+    context.setTransform(1, 0, 0, 1, 0, 0);
+  }
 
   return {
     width: viewport.width,

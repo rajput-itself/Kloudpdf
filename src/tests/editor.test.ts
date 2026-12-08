@@ -22,6 +22,11 @@ import {
   ImageEditorObject,
   ShapeEditorObject,
   HighlightEditorObject,
+  WhiteoutEditorObject,
+  SymbolEditorObject,
+  LinkEditorObject,
+  FormFieldEditorObject,
+  StampEditorObject,
   DrawingEditorObject,
   SignatureEditorObject,
 } from '../types/editor';
@@ -375,5 +380,244 @@ describe('4. Text, Image, Shape Insertion & PDF Export Roundtrip', () => {
         return err.message.length > 0;
       }
     );
+  });
+
+  test('exports whiteout, underline, strikethrough, symbols, links, rotated image, and interactive AcroForm fields', async () => {
+    const originalBytes = await createTestPdf();
+
+    const objects: EditorObject[] = [
+      {
+        id: 'wo_1',
+        pageNumber: 1,
+        type: 'whiteout',
+        x: 40,
+        y: 40,
+        width: 120,
+        height: 24,
+        color: '#ffffff',
+      } as WhiteoutEditorObject,
+      {
+        id: 'ul_1',
+        pageNumber: 1,
+        type: 'underline',
+        x: 40,
+        y: 80,
+        width: 120,
+        height: 16,
+        strokeColor: '#1a73e8',
+        strokeWidth: 2,
+        fillColor: 'transparent',
+      } as ShapeEditorObject,
+      {
+        id: 'st_1',
+        pageNumber: 1,
+        type: 'strikethrough',
+        x: 40,
+        y: 110,
+        width: 120,
+        height: 16,
+        strokeColor: '#d93025',
+        strokeWidth: 2,
+        fillColor: 'transparent',
+      } as ShapeEditorObject,
+      {
+        id: 'sym_check',
+        pageNumber: 1,
+        type: 'symbol',
+        symbol: 'check',
+        x: 200,
+        y: 80,
+        width: 24,
+        height: 24,
+        color: '#137333',
+      } as SymbolEditorObject,
+      {
+        id: 'sym_cross',
+        pageNumber: 1,
+        type: 'symbol',
+        symbol: 'cross',
+        x: 240,
+        y: 80,
+        width: 24,
+        height: 24,
+        color: '#d93025',
+      } as SymbolEditorObject,
+      {
+        id: 'sym_dot',
+        pageNumber: 1,
+        type: 'symbol',
+        symbol: 'dot',
+        x: 280,
+        y: 80,
+        width: 20,
+        height: 20,
+        color: '#202124',
+      } as SymbolEditorObject,
+      {
+        id: 'rot_img_1',
+        pageNumber: 1,
+        type: 'image',
+        x: 320,
+        y: 80,
+        width: 60,
+        height: 40,
+        dataUrl: testPngDataUrl,
+        mimeType: 'image/png',
+        aspectRatio: 1.5,
+        rotation: 90,
+      } as ImageEditorObject,
+      {
+        id: 'link_url_1',
+        pageNumber: 1,
+        type: 'link',
+        linkType: 'url',
+        url: 'https://kloudpdf.com',
+        targetPage: 1,
+        x: 50,
+        y: 160,
+        width: 140,
+        height: 22,
+        showBorder: true,
+      } as LinkEditorObject,
+      {
+        id: 'link_page_1',
+        pageNumber: 1,
+        type: 'link',
+        linkType: 'page',
+        url: '',
+        targetPage: 2,
+        x: 200,
+        y: 160,
+        width: 100,
+        height: 22,
+      } as LinkEditorObject,
+      {
+        id: 'link_xss_1',
+        pageNumber: 1,
+        type: 'link',
+        linkType: 'url',
+        url: 'javascript:alert(1)',
+        targetPage: 1,
+        x: 320,
+        y: 160,
+        width: 100,
+        height: 22,
+      } as LinkEditorObject,
+      {
+        id: 'ff_text_1',
+        pageNumber: 1,
+        type: 'form-field',
+        fieldType: 'text',
+        fieldName: 'FullName',
+        defaultValue: 'Ada Lovelace',
+        x: 50,
+        y: 220,
+        width: 180,
+        height: 26,
+      } as FormFieldEditorObject,
+      {
+        id: 'ff_cb_1',
+        pageNumber: 1,
+        type: 'form-field',
+        fieldType: 'checkbox',
+        fieldName: 'AgreeTerms',
+        isChecked: true,
+        x: 50,
+        y: 260,
+        width: 20,
+        height: 20,
+      } as FormFieldEditorObject,
+      {
+        id: 'ff_dd_1',
+        pageNumber: 1,
+        type: 'form-field',
+        fieldType: 'dropdown',
+        fieldName: 'Country',
+        options: ['India', 'USA', 'Germany'],
+        defaultValue: 'India',
+        x: 50,
+        y: 300,
+        width: 160,
+        height: 26,
+      } as FormFieldEditorObject,
+      {
+        id: 'ff_radio_1',
+        pageNumber: 1,
+        type: 'form-field',
+        fieldType: 'radio',
+        fieldName: 'PlanChoice',
+        radioValue: 'Basic',
+        isChecked: false,
+        x: 50,
+        y: 340,
+        width: 20,
+        height: 20,
+      } as FormFieldEditorObject,
+      {
+        id: 'ff_radio_2',
+        pageNumber: 1,
+        type: 'form-field',
+        fieldType: 'radio',
+        fieldName: 'PlanChoice',
+        radioValue: 'Pro',
+        isChecked: true,
+        x: 90,
+        y: 340,
+        width: 20,
+        height: 20,
+      } as FormFieldEditorObject,
+      {
+        id: 'stamp_1',
+        pageNumber: 1,
+        type: 'stamp',
+        label: 'CONFIDENTIAL',
+        color: '#d93025',
+        x: 240,
+        y: 340,
+        width: 130,
+        height: 36,
+      } as StampEditorObject,
+      {
+        id: 'text_ul_bg',
+        pageNumber: 1,
+        type: 'text',
+        text: 'Highlighted Box',
+        fontFamily: 'Helvetica',
+        fontSize: 12,
+        color: '#202124',
+        backgroundColor: '#fef3c7',
+        isBold: false,
+        isItalic: false,
+        isUnderline: true,
+        lineHeight: 1.25,
+        x: 50,
+        y: 380,
+        width: 140,
+        height: 24,
+      } as TextEditorObject,
+    ];
+
+    const exportedBlob = await exportEditedPdf(originalBytes, objects);
+    const bytes = new Uint8Array(await exportedBlob.arrayBuffer());
+    const doc = await PDFDocument.load(bytes);
+
+    // Verify created interactive AcroForm fields (including linked radio button group)
+    const form = doc.getForm();
+    const fieldNames = form.getFields().map((f) => f.getName());
+    assert.ok(fieldNames.includes('FullName'));
+    assert.ok(fieldNames.includes('AgreeTerms'));
+    assert.ok(fieldNames.includes('Country'));
+    assert.ok(fieldNames.includes('PlanChoice'));
+    assert.strictEqual(form.getTextField('FullName').getText(), 'Ada Lovelace');
+    assert.strictEqual(form.getCheckBox('AgreeTerms').isChecked(), true);
+    assert.deepStrictEqual(form.getDropdown('Country').getSelected(), ['India']);
+    assert.deepStrictEqual(form.getRadioGroup('PlanChoice').getOptions().sort(), ['Basic', 'Pro']);
+    assert.strictEqual(form.getRadioGroup('PlanChoice').getSelected(), 'Pro');
+
+    // Verify only safe Link annotations were attached (2 valid links; javascript: blocked)
+    const p1Annots = doc.getPage(0).node.Annots();
+    assert.ok(p1Annots);
+    // 2 valid Link annots + 5 Form widget annots (text, checkbox, dropdown, 2 radios) = 7 total annotations
+    assert.strictEqual(p1Annots!.size(), 7);
   });
 });

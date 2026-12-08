@@ -168,7 +168,7 @@ export const OCRWorkspace: React.FC<OCRWorkspaceProps> = ({
   }, [pageThumbnails]);
 
   useEffect(() => {
-    if (initialFile && !file) {
+    if (initialFile && !hasRestoredRef.current) {
       hasRestoredRef.current = true;
       handleFileSelected(initialFile);
       return;

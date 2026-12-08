@@ -190,6 +190,7 @@ export default function App() {
   };
 
   const handleNavigateHome = () => {
+    setEditorInitialFile(null);
     saveRouteScroll(routeKey, window.scrollY);
     isExplicitNavRef.current = true;
     saveRouteScroll('home', 0);
@@ -389,6 +390,7 @@ export default function App() {
               }
             >
               <ToolWorkspace
+                key={selectedTool.id}
                 tool={selectedTool}
                 onBack={handleNavigateHome}
                 onSelectTool={handleSelectTool}

@@ -258,4 +258,33 @@
   padding: 12px 20px;
   background-color: var(--color-bg);
   border-top: 1px solid var(--color-border);
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 720px) {
+  .diff-modal-card {
+    max-width: 100%;
+    max-height: 92dvh;
+  }
+
+  .diff-modal-header,
+  .diff-summary-panel,
+  .diff-modal-footer {
+    padding: 10px 14px;
+  }
+
+  .diff-preview-container {
+    flex-direction: column;
+    padding: 12px 14px;
+    gap: 12px;
+  }
+
+  .diff-img-wrapper {
+    max-height: 260px;
+  }
+
+  .diff-img-wrapper img {
+    max-height: 240px;
+  }
 }

@@ -147,3 +147,10 @@
   color: var(--color-danger);
   border-color: var(--color-danger);
 }
+
+@media (max-width: 420px) {
+  .thumbnail-action-btn {
+    width: 28px;
+    height: 28px;
+  }
+}

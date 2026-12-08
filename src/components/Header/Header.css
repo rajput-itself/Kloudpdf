@@ -51,6 +51,13 @@
 @media (min-width: 768px) {
   .header-nav {
     display: flex;
+    gap: var(--space-4);
+  }
+}
+
+@media (min-width: 960px) {
+  .header-nav {
+    gap: var(--space-6);
   }
 }
 
@@ -88,7 +95,7 @@
   white-space: nowrap;
 }
 
-@media (min-width: 640px) {
+@media (min-width: 900px) {
   .header-privacy-badge {
     display: inline-flex;
   }

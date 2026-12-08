@@ -256,7 +256,10 @@ export const BatchWorkspace: React.FC<BatchWorkspaceProps> = ({
 
   // Remove individual item
   const handleRemoveItem = (itemId: string) => {
-    setItems((prev) => prev.filter((i) => i.id !== itemId));
+    setItems((prev) => {
+      const next = prev.filter((i) => i.id !== itemId);
+      return next;
+    });
   };
 
   // Clear completed jobs

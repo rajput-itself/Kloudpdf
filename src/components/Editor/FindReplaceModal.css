@@ -169,3 +169,13 @@
   gap: 8px;
   margin-top: 4px;
 }
+
+@media (max-width: 640px) {
+  .find-replace-floating-card {
+    top: 56px;
+    left: 10px;
+    right: 10px;
+    width: auto;
+    max-width: none;
+  }
+}

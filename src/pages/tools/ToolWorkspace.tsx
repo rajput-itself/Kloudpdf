@@ -818,10 +818,10 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({
   };
 
   // --- Interactive Canvas Drag & Drawing Handlers (Annotate & Redact) ---
-  const handleCanvasMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = (e.clientX - rect.left) / rect.width;
-    const y = (e.clientY - rect.top) / rect.height;
+  const startInteractiveCanvas = (clientX: number, clientY: number, el: HTMLDivElement) => {
+    const rect = el.getBoundingClientRect();
+    const x = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+    const y = Math.max(0, Math.min(1, (clientY - rect.top) / rect.height));
 
     setIsDrawing(true);
     setDragStartCoord({ x, y });
@@ -833,11 +833,11 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({
     }
   };
 
-  const handleCanvasMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+  const moveInteractiveCanvas = (clientX: number, clientY: number, el: HTMLDivElement) => {
     if (!isDrawing || !dragStartCoord) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const currentX = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-    const currentY = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+    const rect = el.getBoundingClientRect();
+    const currentX = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+    const currentY = Math.max(0, Math.min(1, (clientY - rect.top) / rect.height));
 
     if (tool.id === 'annotate-pdf' && activeAnnotationTool === 'freehand') {
       setFreehandPoints((prev) => [...prev, { x: currentX, y: currentY }]);
@@ -848,6 +848,26 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({
       const h = Math.abs(currentY - dragStartCoord.y);
       setCurrentDragRect({ x, y, w, h });
     }
+  };
+
+  const handleCanvasMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    startInteractiveCanvas(e.clientX, e.clientY, e.currentTarget);
+  };
+
+  const handleCanvasMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    moveInteractiveCanvas(e.clientX, e.clientY, e.currentTarget);
+  };
+
+  const handleCanvasTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length !== 1) return;
+    const t = e.touches[0]!;
+    startInteractiveCanvas(t.clientX, t.clientY, e.currentTarget);
+  };
+
+  const handleCanvasTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (!isDrawing || e.touches.length !== 1) return;
+    const t = e.touches[0]!;
+    moveInteractiveCanvas(t.clientX, t.clientY, e.currentTarget);
   };
 
   const handleCanvasMouseUp = () => {
@@ -1417,6 +1437,9 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({
                         onMouseDown={handleCanvasMouseDown}
                         onMouseMove={handleCanvasMouseMove}
                         onMouseUp={handleCanvasMouseUp}
+                        onTouchStart={handleCanvasTouchStart}
+                        onTouchMove={handleCanvasTouchMove}
+                        onTouchEnd={handleCanvasMouseUp}
                       >
                         <canvas
                           ref={interactiveCanvasRef}

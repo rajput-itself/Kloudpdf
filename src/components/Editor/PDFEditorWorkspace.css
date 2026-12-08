@@ -18,8 +18,7 @@
 .pdf-editor-body {
   display: flex;
   flex: 1;
-  height: calc(100vh - var(--header-height));
-  height: calc(100dvh - var(--header-height));
+  min-height: 0;
   position: relative;
   overflow: hidden;
 }
@@ -32,6 +31,18 @@
   height: 100%;
   overflow: hidden;
   min-width: 0;
+}
+
+.editor-stage-bars {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px 8px;
+  background-color: var(--color-bg-canvas);
+  z-index: 26;
+  flex-shrink: 0;
 }
 
 /* Initial Upload Screen */
@@ -262,6 +273,12 @@
 
 .scanned-notice-cta:hover {
   background-color: var(--color-primary-hover);
+}
+
+@media (max-width: 900px) {
+  .editor-stage-bars {
+    padding: 0;
+  }
 }
 
 @media (max-width: 768px) {

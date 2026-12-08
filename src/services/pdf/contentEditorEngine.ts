@@ -17,6 +17,7 @@ import {
   PDFArray,
   PDFRef,
   decodePDFRawStream,
+  degrees,
   rgb,
   StandardFonts,
 } from 'pdf-lib';
@@ -27,7 +28,25 @@ import {
   ContentEditState,
   StandardFontFamily,
 } from '../../types/editor';
-import { hexToPdfRgb } from './editorCoordinates';
+import { hexToPdfRgb, toPdfLibCoordinates } from './editorCoordinates';
+
+function encodeLatin1Bytes(str: string): Uint8Array {
+  const bytes = new Uint8Array(str.length);
+  for (let i = 0; i < str.length; i++) {
+    bytes[i] = str.charCodeAt(i) & 0xff;
+  }
+  return bytes;
+}
+
+function unescapePdfLiteral(str: string): string {
+  return str
+    .replace(/\\n/g, '\n')
+    .replace(/\\r/g, '\r')
+    .replace(/\\t/g, '\t')
+    .replace(/\\\(/g, '(')
+    .replace(/\\\)/g, ')')
+    .replace(/\\\\/g, '\\');
+}
 
 /**
  * Normalizes text for matching and comparison
@@ -66,9 +85,9 @@ export function escapePdfString(str: string): string {
 export async function extractPageExistingContent(
   pdfDoc: pdfjsLib.PDFDocumentProxy,
   pageNumber: number,
-  pageHeight: number,
-  pageWidth: number,
-  rotation: number = 0
+  _pageHeight?: number,
+  _pageWidth?: number,
+  _rotation: number = 0
 ): Promise<{
   texts: ExistingTextItem[];
   images: ExistingImageItem[];
@@ -76,11 +95,16 @@ export async function extractPageExistingContent(
   unsupportedWarnings: string[];
 }> {
   const page = await pdfDoc.getPage(pageNumber);
+  const viewport = page.getViewport({ scale: 1 });
   const textContent = await page.getTextContent({ includeMarkedContent: true });
   const unsupportedWarnings: string[] = [];
   let hasUnsupportedStructures = false;
 
-  const texts: ExistingTextItem[] = [];
+  interface ExtractedRawSpan {
+    item: ExistingTextItem;
+    baselineY: number;
+  }
+  const rawSpans: ExtractedRawSpan[] = [];
   let itemIdx = 0;
 
   for (const item of textContent.items) {
@@ -89,7 +113,14 @@ export async function extractPageExistingContent(
     if (!rawStr || !rawStr.trim()) continue;
 
     const transform = item.transform || [1, 0, 0, 1, 0, 0];
-    const itemFontSize = Math.round(Math.hypot(transform[0] || 12, transform[1] || 0));
+    // Use PDF.js viewport.transform so CropBox/MediaBox offsets and 0/90/180/270 rotations align 1:1 with canvas
+    const vpTx = pdfjsLib.Util.transform(viewport.transform, transform);
+    const baselineX = vpTx[4] ?? 0;
+    const baselineY = vpTx[5] ?? 0;
+    const itemFontSize = Math.max(
+      6,
+      Math.round(Math.hypot(vpTx[2] || 0, vpTx[3] || 0) || Math.hypot(vpTx[0] || 12, vpTx[1] || 0))
+    );
     const fontName = item.fontName || 'Helvetica';
 
     // Detect font subsetting (e.g. ABCDEF+Arial or g_d0_f1)
@@ -107,26 +138,9 @@ export async function extractPageExistingContent(
       }
     }
 
-    // PDF.js coordinates are bottom-left origin in user space
-    const pdfX = transform[4] || 0;
-    const pdfY = transform[5] || 0;
-    const width = item.width || Math.max(20, rawStr.length * itemFontSize * 0.55);
-    const height = item.height || itemFontSize;
-
-    // Convert to top-left coordinate system relative to page
-    let topX = pdfX;
-    let topY = pageHeight - pdfY;
-
-    if (rotation === 90) {
-      topX = pdfY;
-      topY = pdfX;
-    } else if (rotation === 180) {
-      topX = pageWidth - pdfX;
-      topY = pdfY;
-    } else if (rotation === 270) {
-      topX = pageHeight - pdfY;
-      topY = pageWidth - pdfX;
-    }
+    const width = Math.max(8, Math.round(item.width || rawStr.length * itemFontSize * 0.55));
+    const ascent = item.height && item.height > 0 ? item.height : itemFontSize * 0.85;
+    const height = Math.max(itemFontSize, Math.round(ascent + itemFontSize * 0.22));
 
     // Map font family
     let fontFamily: StandardFontFamily = 'Helvetica';
@@ -140,27 +154,82 @@ export async function extractPageExistingContent(
     const isBold = lowerFont.includes('bold') || lowerFont.includes('black') || lowerFont.includes('heavy');
     const isItalic = lowerFont.includes('italic') || lowerFont.includes('oblique');
 
-    texts.push({
-      id: `p${pageNumber}-text-${itemIdx++}`,
-      pageNumber,
-      text: rawStr,
-      originalText: rawStr,
-      x: Math.round(topX),
-      y: Math.max(0, Math.round(topY - height)),
-      width: Math.round(width),
-      height: Math.round(height),
-      fontName,
-      fontFamily,
-      fontSize: itemFontSize || 12,
-      color: '#000000',
-      isBold,
-      isItalic,
-      transform,
-      isSubsetted,
-      isDeleted: false,
-      isModified: false,
-      unsupportedReason,
+    rawSpans.push({
+      baselineY,
+      item: {
+        id: `p${pageNumber}-text-${itemIdx++}`,
+        pageNumber,
+        text: rawStr,
+        originalText: rawStr,
+        originalFragments: [rawStr],
+        x: Math.max(0, Math.round(baselineX)),
+        y: Math.max(0, Math.round(baselineY - ascent)),
+        width,
+        height,
+        fontName,
+        fontFamily,
+        fontSize: itemFontSize,
+        color: '#000000',
+        isBold,
+        isItalic,
+        transform,
+        isSubsetted,
+        isDeleted: false,
+        isModified: false,
+        unsupportedReason,
+      },
     });
+  }
+
+  // Sort spans into visual top-to-bottom, left-to-right reading order before merging
+  rawSpans.sort((a, b) => {
+    const tol = Math.max(a.item.fontSize, b.item.fontSize) * 0.35;
+    if (Math.abs(a.baselineY - b.baselineY) > tol) {
+      return a.baselineY - b.baselineY;
+    }
+    return a.item.x - b.item.x;
+  });
+
+  // Merge adjacent same-baseline horizontal fragments into natural editable words/lines
+  const texts: ExistingTextItem[] = [];
+  let prevMergedBaseline = 0;
+  for (const span of rawSpans) {
+    const curr = span.item;
+    const prev = texts[texts.length - 1];
+    const maxFont = prev ? Math.max(prev.fontSize, curr.fontSize) : curr.fontSize;
+    const gap = prev ? curr.x - (prev.x + prev.width) : 0;
+
+    if (
+      prev &&
+      !prev.unsupportedReason &&
+      !curr.unsupportedReason &&
+      Math.abs(span.baselineY - prevMergedBaseline) <= maxFont * 0.35 &&
+      Math.abs(curr.fontSize - prev.fontSize) <= 1.5 &&
+      prev.fontFamily === curr.fontFamily &&
+      prev.isBold === curr.isBold &&
+      prev.isItalic === curr.isItalic &&
+      gap >= -prev.fontSize * 0.45 &&
+      gap <= maxFont * 0.75
+    ) {
+      const joiner = gap >= maxFont * 0.2 ? ' ' : '';
+      const mergedText = `${prev.text}${joiner}${curr.text}`;
+      const minX = Math.min(prev.x, curr.x);
+      const minY = Math.min(prev.y, curr.y);
+      const maxRight = Math.max(prev.x + prev.width, curr.x + curr.width);
+      const maxBottom = Math.max(prev.y + prev.height, curr.y + curr.height);
+      prev.text = mergedText;
+      prev.originalText = mergedText;
+      prev.originalFragments = [...(prev.originalFragments || [prev.originalText]), curr.originalText];
+      prev.x = minX;
+      prev.y = minY;
+      prev.width = Math.max(12, maxRight - minX);
+      prev.height = Math.max(prev.height, maxBottom - minY);
+      prev.isSubsetted = prev.isSubsetted || curr.isSubsetted;
+      prevMergedBaseline = (prevMergedBaseline + span.baselineY) / 2;
+    } else {
+      texts.push(curr);
+      prevMergedBaseline = span.baselineY;
+    }
   }
 
   // Extract embedded images via page.getOperatorList()
@@ -202,25 +271,33 @@ export async function extractPageExistingContent(
         const currentMatrix = matrixStack[matrixStack.length - 1]!;
         const imgName = Array.isArray(args) && args[0] ? String(args[0]) : `img_${imgIdx}`;
 
-        // Matrix gives position [scaleX, skewY, skewX, scaleY, tx, ty]
-        const imgW = Math.abs(currentMatrix[0] || 100);
-        const imgH = Math.abs(currentMatrix[3] || 100);
-        const imgX = currentMatrix[4] || 0;
-        const imgY = currentMatrix[5] || 0;
+        // Project PDF unit image square [0..1, 0..1] into exact viewport canvas space
+        const m = pdfjsLib.Util.transform(viewport.transform, currentMatrix);
+        const corners = [
+          [m[4] || 0, m[5] || 0],
+          [(m[0] || 0) + (m[4] || 0), (m[1] || 0) + (m[5] || 0)],
+          [(m[2] || 0) + (m[4] || 0), (m[3] || 0) + (m[5] || 0)],
+          [(m[0] || 0) + (m[2] || 0) + (m[4] || 0), (m[1] || 0) + (m[3] || 0) + (m[5] || 0)],
+        ];
+        const xs = corners.map((c) => c[0]!);
+        const ys = corners.map((c) => c[1]!);
+        const minX = Math.min(...xs);
+        const maxX = Math.max(...xs);
+        const minY = Math.min(...ys);
+        const maxY = Math.max(...ys);
+        const boxW = maxX - minX;
+        const boxH = maxY - minY;
 
-        // Convert bottom-left to top-left coordinate system
-        const topY = Math.max(0, pageHeight - (imgY + imgH));
-
-        if (imgW > 5 && imgH > 5) {
+        if (boxW > 5 && boxH > 5) {
           images.push({
             id: `p${pageNumber}-img-${imgIdx++}`,
             pageNumber,
             name: imgName,
-            x: Math.round(imgX),
-            y: Math.round(topY),
-            width: Math.round(imgW),
-            height: Math.round(imgH),
-            aspectRatio: imgH > 0 ? imgW / imgH : 1,
+            x: Math.max(0, Math.round(minX)),
+            y: Math.max(0, Math.round(minY)),
+            width: Math.round(boxW),
+            height: Math.round(boxH),
+            aspectRatio: boxH > 0 ? boxW / boxH : 1,
             isDeleted: false,
             isModified: false,
           });
@@ -300,57 +377,80 @@ function rewriteTextOperatorsInStream(
   streamStr: string,
   targetOriginalText: string,
   _action: 'delete' | 'replace' = 'delete',
-  _newText: string = ''
+  _newText: string = '',
+  originalFragments?: string[]
 ): { rewritten: string; matched: boolean } {
   let matched = false;
   let result = streamStr;
 
-  const hexTarget = stringToHex(targetOriginalText);
-  const escapedTarget = escapePdfString(targetOriginalText);
+  const candidates = Array.from(
+    new Set(
+      [targetOriginalText, ...(originalFragments || [])]
+        .map((s) => s.trim())
+        .filter((s) => s.length > 0)
+    )
+  );
 
-  // 1. Match hex strings: <HEX...> Tj
-  if (hexTarget && result.includes(hexTarget)) {
-    const hexPattern = new RegExp(`<[^>]*${hexTarget}[^>]*>\\s*Tj`, 'g');
-    if (hexPattern.test(result)) {
-      result = result.replace(hexPattern, '() Tj');
-      matched = true;
-    }
-  }
+  for (const candidate of candidates) {
+    const hexTarget = stringToHex(candidate);
+    const escapedTarget = escapePdfString(candidate);
 
-  // 2. Match literal strings: (text) Tj or ' or "
-  if (escapedTarget) {
-    const literalPattern = new RegExp(`\\([^)]*${escapedTarget.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[^)]*\\)\\s*(Tj|'|")`, 'g');
-    if (literalPattern.test(result)) {
-      result = result.replace(literalPattern, '() Tj');
-      matched = true;
-    }
-  }
-
-  // 3. Match array strings: [ ... (text) ... ] TJ
-  if (escapedTarget) {
-    const arrayPattern = new RegExp(`\\[[^\\]]*${escapedTarget.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[^\\]]*\\]\\s*TJ`, 'g');
-    if (arrayPattern.test(result)) {
-      result = result.replace(arrayPattern, '() Tj');
-      matched = true;
-    }
-  }
-
-  // 4. Fallback: Word by word replacement if multiple words were in chunk
-  const words = targetOriginalText.split(/\s+/).filter((w) => w.length > 2);
-  for (const word of words) {
-    const wordHex = stringToHex(word);
-    if (wordHex && result.includes(wordHex)) {
-      const wHexPat = new RegExp(`<[^>]*${wordHex}[^>]*>\\s*Tj`, 'g');
-      if (wHexPat.test(result)) {
-        result = result.replace(wHexPat, '() Tj');
+    // 1. Match hex strings: <HEX...> Tj
+    if (hexTarget && result.includes(hexTarget)) {
+      const hexPattern = new RegExp(`<[^>]*${hexTarget}[^>]*>\\s*Tj`, 'g');
+      if (hexPattern.test(result)) {
+        result = result.replace(hexPattern, '() Tj');
         matched = true;
       }
     }
-    const escWord = escapePdfString(word);
-    const wLitPat = new RegExp(`\\([^)]*${escWord.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[^)]*\\)\\s*(Tj|'|")`, 'g');
-    if (wLitPat.test(result)) {
-      result = result.replace(wLitPat, '() Tj');
-      matched = true;
+
+    // 2. Match literal strings: (text) Tj or ' or "
+    if (escapedTarget) {
+      const literalPattern = new RegExp(
+        `\\([^)]*${escapedTarget.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[^)]*\\)\\s*(Tj|'|")`,
+        'g'
+      );
+      if (literalPattern.test(result)) {
+        result = result.replace(literalPattern, '() Tj');
+        matched = true;
+      }
+    }
+
+    // 3. Match array strings including kerned arrays: [ ... (text) -15 (more) ... ] TJ
+    result = result.replace(/\[([^\]]*)\]\s*TJ/g, (fullMatch, inner) => {
+      const pieces = Array.from(String(inner).matchAll(/\((?:\\.|[^\\)])*\)/g)).map((m) =>
+        unescapePdfLiteral(m[0].slice(1, -1))
+      );
+      const joined = normalizeText(pieces.join(''));
+      if (joined && (joined.includes(normalizeText(candidate)) || normalizeText(candidate).includes(joined))) {
+        matched = true;
+        return '() Tj';
+      }
+      return fullMatch;
+    });
+  }
+
+  // 4. Fallback: Word by word replacement only if whole line/fragments did not match
+  if (!matched) {
+    const words = targetOriginalText.split(/\s+/).filter((w) => w.length > 2);
+    for (const word of words) {
+      const wordHex = stringToHex(word);
+      if (wordHex && result.includes(wordHex)) {
+        const wHexPat = new RegExp(`<[^>]*${wordHex}[^>]*>\\s*Tj`, 'g');
+        if (wHexPat.test(result)) {
+          result = result.replace(wHexPat, '() Tj');
+          matched = true;
+        }
+      }
+      const escWord = escapePdfString(word);
+      const wLitPat = new RegExp(
+        `\\([^)]*${escWord.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[^)]*\\)\\s*(Tj|'|")`,
+        'g'
+      );
+      if (wLitPat.test(result)) {
+        result = result.replace(wLitPat, '() Tj');
+        matched = true;
+      }
     }
   }
 
@@ -440,10 +540,15 @@ export async function applyContentStreamEdits(
 
     onProgress?.(`Processing content streams for page ${pageNum}...`);
     const page = pdfDoc.getPage(pageNum - 1);
-    const { width: pWidth, height: pHeight } = page.getSize();
+    const cropBox = page.getCropBox() || page.getMediaBox();
+    const pWidth = cropBox.width;
+    const pHeight = cropBox.height;
+    const boxOffsetX = cropBox.x || 0;
+    const boxOffsetY = cropBox.y || 0;
     const pageRotation = (page.getRotation().angle || 0) % 360;
 
     // 1. Process Page Content Streams for Text & Image Deletions/Modifications
+    const matchedTextIds = new Set<string>();
     const contents = page.node.Contents();
     if (contents) {
       const streamRefs = contents instanceof PDFArray ? contents.asArray() : [contents];
@@ -465,11 +570,13 @@ export async function applyContentStreamEdits(
                 streamText,
                 item.originalText,
                 item.isDeleted ? 'delete' : 'replace',
-                item.text
+                item.text,
+                item.originalFragments
               );
               if (matched) {
                 streamText = rewritten;
                 wasModified = true;
+                matchedTextIds.add(item.id);
               }
             }
           }
@@ -486,7 +593,7 @@ export async function applyContentStreamEdits(
           }
 
           if (wasModified) {
-            const encodedBytes = new TextEncoder().encode(streamText);
+            const encodedBytes = encodeLatin1Bytes(streamText);
             const newStream = pdfDoc.context.flateStream(encodedBytes);
             if (ref instanceof PDFRef) {
               pdfDoc.context.assign(ref, newStream);
@@ -516,13 +623,20 @@ export async function applyContentStreamEdits(
                 // Delete image XObject reference
                 xObject.delete(key);
               } else if (img.replacementDataUrl) {
-                // Replace image data with new uploaded image
+                // Replace image data with new uploaded image, detecting PNG vs JPEG accurately
                 const bytes = dataUrlToBytes(img.replacementDataUrl);
+                const isPngHeader =
+                  bytes.length > 4 &&
+                  bytes[0] === 0x89 &&
+                  bytes[1] === 0x50 &&
+                  bytes[2] === 0x4e &&
+                  bytes[3] === 0x47;
+                const preferPng = img.replacementMimeType === 'image/png' || isPngHeader;
                 let embeddedNew;
                 try {
-                  embeddedNew = await pdfDoc.embedPng(bytes);
+                  embeddedNew = preferPng ? await pdfDoc.embedPng(bytes) : await pdfDoc.embedJpg(bytes);
                 } catch {
-                  embeddedNew = await pdfDoc.embedJpg(bytes);
+                  embeddedNew = preferPng ? await pdfDoc.embedJpg(bytes) : await pdfDoc.embedPng(bytes);
                 }
                 xObject.set(key, embeddedNew.ref);
               }
@@ -532,8 +646,27 @@ export async function applyContentStreamEdits(
       }
     }
 
-    // 3. Draw Replacement Text with Embedded Fonts
+    // 3. Draw Clean Paper Mask for Unmatched CID/Subsetted Text + Replacement Vector Text
     for (const item of pageTexts) {
+      if ((item.isDeleted || item.isModified) && !matchedTextIds.has(item.id)) {
+        const maskCoords = toPdfLibCoordinates(
+          Math.max(0, item.x - 1),
+          Math.max(0, item.y - 1),
+          item.width + 2,
+          item.height + 2,
+          pWidth,
+          pHeight,
+          pageRotation
+        );
+        page.drawRectangle({
+          x: boxOffsetX + maskCoords.x,
+          y: boxOffsetY + maskCoords.y,
+          width: maskCoords.width,
+          height: maskCoords.height,
+          color: rgb(1, 1, 1),
+        });
+      }
+
       if (item.isModified && !item.isDeleted && item.text.trim()) {
         // Select matching standard font
         let fontRef: StandardFonts;
@@ -556,28 +689,50 @@ export async function applyContentStreamEdits(
 
         const font = await pdfDoc.embedFont(fontRef);
         const { r, g, b } = hexToPdfRgb(item.color || '#000000');
-
-        // Convert top-left to PDF bottom-left coordinates
-        let drawX = item.x;
-        let drawY = pHeight - item.y - item.height;
-
-        if (pageRotation === 90) {
-          drawX = item.y;
-          drawY = item.x;
-        } else if (pageRotation === 180) {
-          drawX = pWidth - item.x - item.width;
-          drawY = item.y;
-        } else if (pageRotation === 270) {
-          drawX = pHeight - item.y - item.height;
-          drawY = pWidth - item.x - item.width;
+        const normalizedText = item.text
+          .replace(/[\u2018\u2019]/g, "'")
+          .replace(/[\u201C\u201D]/g, '"')
+          .replace(/[\u2013\u2014]/g, '-')
+          .replace(/\u2026/g, '...')
+          .replace(/\u00A0/g, ' ');
+        let safeText = normalizedText;
+        try {
+          font.encodeText(normalizedText);
+        } catch {
+          safeText = Array.from(normalizedText)
+            .map((ch) => {
+              try {
+                font.encodeText(ch);
+                return ch;
+              } catch {
+                return '?';
+              }
+            })
+            .join('');
         }
 
-        page.drawText(item.text, {
+        // Convert top-left viewport coordinates to PDF coordinates (accounting for CropBox offset & rotation)
+        let drawX = boxOffsetX + item.x;
+        let drawY = boxOffsetY + (pHeight - item.y - item.height);
+
+        if (pageRotation === 90) {
+          drawX = boxOffsetX + (item.y + item.height);
+          drawY = boxOffsetY + item.x;
+        } else if (pageRotation === 180) {
+          drawX = boxOffsetX + (pWidth - item.x);
+          drawY = boxOffsetY + (item.y + item.height);
+        } else if (pageRotation === 270) {
+          drawX = boxOffsetX + (pHeight - item.y - item.height);
+          drawY = boxOffsetY + (pWidth - item.x);
+        }
+
+        page.drawText(safeText, {
           x: drawX,
           y: drawY,
           size: item.fontSize || 12,
           font,
           color: rgb(r, g, b),
+          rotate: pageRotation !== 0 ? degrees(pageRotation) : undefined,
         });
       }
     }

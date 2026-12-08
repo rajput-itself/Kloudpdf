@@ -126,14 +126,15 @@ export const CompressWorkspace: React.FC<CompressWorkspaceProps> = ({
   useEffect(() => {
     if (file) {
       file.arrayBuffer().then((buf) => {
-        fileBytesRef.current = new Uint8Array(buf);
+        const bytes = new Uint8Array(buf);
+        fileBytesRef.current = bytes;
         renderOriginalPreview();
       });
     } else {
       fileBytesRef.current = null;
       setResult(null);
     }
-  }, [file]);
+  }, [file, tool.id]);
 
   // Render original page 1 preview
   const renderOriginalPreview = useCallback(async () => {
