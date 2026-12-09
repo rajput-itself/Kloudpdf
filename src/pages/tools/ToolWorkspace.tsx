@@ -1132,10 +1132,26 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({
       <div className="container">
         {/* Workspace Header */}
         <div className="workspace-header">
-          <button type="button" className="workspace-back-btn" onClick={onBack}>
-            <ArrowLeft size={16} />
-            <span>Back to PDF Tools</span>
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem', flexWrap: 'wrap' }}>
+            <button type="button" className="workspace-back-btn" onClick={onBack}>
+              <ArrowLeft size={16} />
+              <span>Back to PDF Tools</span>
+            </button>
+            {(files.length > 0 || processingState !== 'idle') && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => {
+                  if (window.confirm('Are you sure you want to start with another file? Any unsaved changes will be lost.')) {
+                    handleReset();
+                  }
+                }}
+                title="Clear current file and upload a different PDF"
+              >
+                <span>Start with other file</span>
+              </button>
+            )}
+          </div>
           <div className="workspace-title-row">
             <h1 className="workspace-title">{TOOL_SEO[tool.id]?.h1 || tool.name}</h1>
           </div>
@@ -1747,7 +1763,11 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({
                         <button
                           type="button"
                           className="file-item-btn file-item-delete"
-                          onClick={handleReset}
+                          onClick={() => {
+                  if (window.confirm('Are you sure you want to start with another file? Any unsaved changes will be lost.')) {
+                    handleReset();
+                  }
+                }}
                           title="Change file"
                         >
                           <Trash2 size={14} />
@@ -1826,7 +1846,11 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({
                       <button
                         type="button"
                         className="file-item-btn file-item-delete"
-                        onClick={handleReset}
+                        onClick={() => {
+                  if (window.confirm('Are you sure you want to start with another file? Any unsaved changes will be lost.')) {
+                    handleReset();
+                  }
+                }}
                         title="Change file"
                       >
                         <Trash2 size={14} />
@@ -1864,7 +1888,11 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({
                       <button
                         type="button"
                         className="file-item-btn file-item-delete"
-                        onClick={handleReset}
+                        onClick={() => {
+                  if (window.confirm('Are you sure you want to start with another file? Any unsaved changes will be lost.')) {
+                    handleReset();
+                  }
+                }}
                         title="Change file"
                       >
                         <Trash2 size={14} />
@@ -1939,7 +1967,11 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({
                       <button
                         type="button"
                         className="file-item-btn file-item-delete"
-                        onClick={handleReset}
+                        onClick={() => {
+                  if (window.confirm('Are you sure you want to start with another file? Any unsaved changes will be lost.')) {
+                    handleReset();
+                  }
+                }}
                         title="Change file"
                       >
                         <Trash2 size={14} />
@@ -3003,7 +3035,11 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({
                   <Button
                     variant="ghost"
                     size="sm"
-                    onClick={handleReset}
+                    onClick={() => {
+                  if (window.confirm('Are you sure you want to start with another file? Any unsaved changes will be lost.')) {
+                    handleReset();
+                  }
+                }}
                     style={{ width: '100%' }}
                   >
                     Cancel & Choose Other File

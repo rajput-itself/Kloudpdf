@@ -1837,6 +1837,11 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
         onResetZoom={() => setZoom(1.0)}
         onDownload={handleDownload}
         onBack={handleBackToTools}
+        onChangeFile={() => {
+          if (window.confirm('Are you sure you want to start with another file? Any unsaved changes will be lost.')) {
+            setFile(null);
+          }
+        }}
         onResetEdits={handleResetEdits}
         isExporting={isExporting}
         hasEdits={hasEdits}
