@@ -1782,7 +1782,7 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
       );
     }
     return (
-      <div className="editor-upload-screen">
+      <div className="editor-upload-screen" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
         <div className="container editor-upload-container">
           <button
             type="button"
@@ -1917,6 +1917,7 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
               onUpdateExistingText={handleUpdateExistingText}
               onCommitExistingText={handleFlushExistingTextHistory}
               onDeleteExistingText={handleDeleteExistingText}
+              onDoneExistingText={() => setSelectedExistingTextId(null)}
               onRevertExistingText={handleRevertExistingText}
               selectedExistingImage={selectedExistingImage}
               onReplaceExistingImage={handleReplaceExistingImage}

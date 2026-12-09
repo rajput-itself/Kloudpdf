@@ -48,6 +48,7 @@ interface EditorContextBarProps {
   onUpdateExistingText?: (updated: ExistingTextItem, commit?: boolean) => void;
   onCommitExistingText?: () => void;
   onDeleteExistingText?: (id: string) => void;
+  onDoneExistingText?: () => void;
   onRevertExistingText?: (id: string) => void;
   onEditText?: (id: string) => void;
   selectedExistingImage?: ExistingImageItem | null;
@@ -91,6 +92,7 @@ export const EditorContextBar: React.FC<EditorContextBarProps> = ({
   onUpdateExistingText,
   onCommitExistingText,
   onDeleteExistingText,
+  onDoneExistingText,
   onRevertExistingText,
   onEditText,
   selectedExistingImage,
@@ -250,6 +252,17 @@ export const EditorContextBar: React.FC<EditorContextBarProps> = ({
           <Trash2 size={14} />
           <span>Delete Text</span>
         </button>
+
+        {onDoneExistingText && (
+          <button
+            type="button"
+            className="context-btn-primary"
+            onClick={onDoneExistingText}
+            title="Finish editing this text"
+          >
+            <span>Done</span>
+          </button>
+        )}
       </div>
     );
   }
