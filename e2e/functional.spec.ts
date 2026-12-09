@@ -251,6 +251,7 @@ test.describe('KloudPDF End-to-End Functional & Security Tests', () => {
 
     await expect(page.locator('input.form-input').first()).toHaveValue('INTERNAL-REVIEW', { timeout: 10_000 });
 
+    page.once('dialog', (dialog) => dialog.accept());
     await page.getByRole('button', { name: /Cancel & Choose Other File/i }).click();
     await expect(page.locator('input[type="file"]')).toBeAttached();
 
