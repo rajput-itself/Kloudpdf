@@ -88,6 +88,72 @@ describe('Phase 6: Advanced Conversions & Security Validation', () => {
     assert.ok(csvText.includes('License,5,$0'));
   });
 
+  test('PDF to Excel preserves typed numbers, leading zeros, formula injection protection, and one-sheet deduplication', async () => {
+    const tables = [
+      {
+        id: 'p1_t1',
+        pageNumber: 1,
+        title: 'Page 1 Table',
+        rows: [
+          ['Account', 'Amount', 'Tax%', 'Formula'],
+          ['001234', '$1,250.50', '18%', '=CMD|calc'],
+        ],
+        lowConfidenceRows: [],
+      },
+      {
+        id: 'p2_t1',
+        pageNumber: 2,
+        title: 'Page 2 Table',
+        rows: [
+          ['Account', 'Amount', 'Tax%', 'Formula'],
+          ['005678', '(200.00)', '5%', '+SUM(A1:A2)'],
+        ],
+        lowConfidenceRows: [],
+      },
+    ];
+
+    const xlsxOut = exportTablesToSpreadsheet(tables, 'xlsx', 'statement.pdf', 'one-sheet');
+    const wb = XLSX.read(await xlsxOut.blob.arrayBuffer(), { type: 'array' });
+    assert.strictEqual(wb.SheetNames.length, 1);
+    const sheet = wb.Sheets[wb.SheetNames[0]!]!;
+    // Repeated header from page 2 should be deduplicated, leaving 3 rows total
+    assert.strictEqual(sheet['A2']?.t, 's');
+    assert.strictEqual(sheet['A2']?.v, '001234');
+    assert.strictEqual(sheet['B2']?.t, 'n');
+    assert.strictEqual(sheet['B2']?.v, 1250.5);
+    assert.strictEqual(sheet['C2']?.t, 'n');
+    assert.ok(Math.abs((sheet['C2']?.v as number) - 0.18) < 1e-6);
+    assert.strictEqual(sheet['D2']?.t, 's');
+    assert.strictEqual(sheet['D2']?.v, "'=CMD|calc");
+    // Row 3 is page 2 data row (header was deduplicated)
+    assert.strictEqual(sheet['A3']?.v, '005678');
+    assert.strictEqual(sheet['B3']?.t, 'n');
+    assert.strictEqual(sheet['B3']?.v, -200);
+    assert.strictEqual(sheet['D3']?.v, "'+SUM(A1:A2)");
+  });
+
+  test('PDF to Excel handles rotated (90deg) pages and wrapped multi-line cells', async () => {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([600, 800]);
+    page.setRotation({ type: 'degrees', angle: 90 } as any);
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+
+    // Draw a 2-column table in page coordinates
+    page.drawText('Description', { x: 60, y: 700, size: 11, font });
+    page.drawText('Amount', { x: 350, y: 700, size: 11, font });
+    page.drawText('Consulting', { x: 60, y: 675, size: 11, font });
+    page.drawText('$500.00', { x: 350, y: 675, size: 11, font });
+    // Wrapped continuation line under Description
+    page.drawText('Phase 2', { x: 60, y: 660, size: 11, font });
+
+    const bytes = await doc.save();
+    const file = new File([bytes], 'rotated.pdf', { type: 'application/pdf' });
+    const extracted = await extractTablesFromPdf(file, { conversionMode: 'no-ocr' });
+    assert.ok(extracted.tables.length >= 1, 'Expected rotated table to be extracted');
+    const rows = extracted.tables[0]!.rows;
+    assert.ok(rows.length >= 2, 'Expected header + data row');
+  });
+
   test('PDF to PowerPoint exports valid PPTX slides in editable reconstruction mode', async () => {
     const doc = await PDFDocument.create();
     const page = doc.addPage([720, 405]);

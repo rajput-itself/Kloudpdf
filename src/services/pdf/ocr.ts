@@ -13,7 +13,7 @@
  * - Graceful cancellation and resource cleanup.
  */
 
-import { createWorker } from 'tesseract.js';
+import { createWorker, PSM } from 'tesseract.js';
 import { PDFDocument, rgb, StandardFonts } from 'pdf-lib';
 import * as pdfjsLib from 'pdfjs-dist';
 import { loadPdfDocument, renderPageToCanvas } from './render';
@@ -46,6 +46,7 @@ export interface OcrPageDetail {
   text: string;
   confidence: number;
   lines: OcrLineItem[];
+  words?: Array<{ text: string; confidence: number; bbox: OcrBoundingBox }>;
   imageBlob?: Blob;
   pageWidth: number; // in PDF points
   pageHeight: number; // in PDF points
@@ -64,6 +65,7 @@ export interface OcrOptions {
   language?: OcrLanguage;
   pageNumbers?: number[];
   generateSearchablePdf?: boolean;
+  tableLayout?: boolean;
   onProgress?: (status: string, progress: number, currentPage?: number, totalPages?: number) => void;
   signal?: AbortSignal;
 }
@@ -316,35 +318,54 @@ export async function runOcrOnImageOrPdf(
   options.onProgress?.(`Initializing Tesseract OCR worker (${language})...`, 0.05);
 
   // Initialize client-side Tesseract worker
-  const worker = await createWorker(language, undefined, {
-    logger: (m) => {
-      if (options.signal?.aborted) return;
-      if (m.status === 'recognizing text') {
-        const pct = Math.round((m.progress || 0) * 100);
-        options.onProgress?.(`Recognizing text (${pct}%)...`, (m.progress || 0) * 0.8 + 0.1);
-      } else if (m.status) {
-        options.onProgress?.(`${m.status}...`, 0.08);
-      }
-    },
+  // v7 can report language-pack failures through the worker error callback
+  // while the initialization promise remains pending.
+  const worker = await new Promise<Awaited<ReturnType<typeof createWorker>>>((resolve, reject) => {
+    const cancel = () => reject(new DOMException('OCR canceled.', 'AbortError'));
+    options.signal?.addEventListener('abort', cancel, { once: true });
+    void createWorker(language, undefined, {
+      errorHandler: error => {
+        options.signal?.removeEventListener('abort', cancel);
+        reject(error);
+      },
+      logger: m => {
+        if (options.signal?.aborted) return;
+        if (m.status === 'recognizing text') {
+          const pct = Math.round((m.progress || 0) * 100);
+          options.onProgress?.(`Recognizing text (${pct}%)...`, (m.progress || 0) * 0.8 + 0.1);
+        } else if (m.status) options.onProgress?.(`${m.status}...`, 0.08);
+      },
+    }).then(ready => {
+      options.signal?.removeEventListener('abort', cancel);
+      if (options.signal?.aborted) void ready.terminate();
+      else resolve(ready);
+    }, error => {
+      options.signal?.removeEventListener('abort', cancel);
+      reject(error);
+    });
   });
 
-  // Handle cancellation during execution
-  const abortHandler = async () => {
+  const recognizePage = async (canvas: HTMLCanvasElement) => {
+    options.signal?.throwIfAborted();
+    let cancel: (() => void) | undefined;
+    const aborted = new Promise<never>((_, reject) => {
+      cancel = () => reject(new DOMException('OCR canceled.', 'AbortError'));
+      options.signal?.addEventListener('abort', cancel, { once: true });
+    });
     try {
-      await worker.terminate();
-    } catch {
-      // Ignore
+      return await Promise.race([worker.recognize(canvas, {}, { blocks: true }), aborted]);
+    } finally {
+      if (cancel) options.signal?.removeEventListener('abort', cancel);
     }
   };
 
-  if (options.signal) {
-    options.signal.addEventListener('abort', abortHandler, { once: true });
-  }
-
   const pageDetails: OcrPageDetail[] = [];
   const fullTextParts: string[] = [];
+  let activePdf: pdfjsLib.PDFDocumentProxy | undefined;
 
   try {
+    options.signal?.throwIfAborted();
+    if (options.tableLayout) await worker.setParameters({ tessedit_pageseg_mode: PSM.SPARSE_TEXT });
     if (isImageFile) {
       // 1. Single Image Mode
       options.onProgress?.('Preparing image canvas for recognition...', 0.15, 1, 1);
@@ -362,7 +383,7 @@ export async function runOcrOnImageOrPdf(
       const scaleX = pdfW / width;
       const scaleY = pdfH / height;
 
-      const ocrResult = await worker.recognize(canvas);
+      const ocrResult = await recognizePage(canvas);
       const recognizedText = ocrResult.data.text.trim();
       const confidence = Math.round(ocrResult.data.confidence || 0);
 
@@ -411,7 +432,7 @@ export async function runOcrOnImageOrPdf(
     } else {
       // 2. PDF Document Mode
       const buffer = await file.arrayBuffer();
-      const pdfDoc = await loadPdfDocument(buffer.slice(0));
+      const pdfDoc = activePdf = await loadPdfDocument(buffer.slice(0));
       const totalPages = pdfDoc.numPages;
 
       const targetPages =
@@ -452,17 +473,23 @@ export async function runOcrOnImageOrPdf(
         const scaleX = pageWidth / canvas.width;
         const scaleY = pageHeight / canvas.height;
 
-        const ocrResult = await worker.recognize(canvas);
+        const ocrResult = await recognizePage(canvas);
         const recognizedText = ocrResult.data.text.trim();
         const confidence = Math.round(ocrResult.data.confidence || 0);
 
         // Extract line items
+        const words: NonNullable<OcrPageDetail['words']> = [];
         const lines: OcrLineItem[] = [];
         let lineIdx = 0;
         if (ocrResult.data.blocks) {
           for (const block of ocrResult.data.blocks) {
             for (const para of block.paragraphs) {
               for (const l of para.lines) {
+                for (const word of l.words) {
+                  const b = word.bbox;
+                  words.push({ text: word.text, confidence: word.confidence,
+                    bbox: { x0: b.x0 * scaleX, y0: b.y0 * scaleY, x1: b.x1 * scaleX, y1: b.y1 * scaleY } });
+                }
                 if (l.text.trim()) {
                   lines.push({
                     id: `p${pageNum}-line-${lineIdx++}`,
@@ -495,6 +522,7 @@ export async function runOcrOnImageOrPdf(
           text: recognizedText,
           confidence,
           lines,
+          words,
           imageBlob: imgBlob,
           pageWidth,
           pageHeight,
@@ -508,10 +536,8 @@ export async function runOcrOnImageOrPdf(
       }
     }
   } finally {
-    if (options.signal) {
-      options.signal.removeEventListener('abort', abortHandler);
-    }
     await worker.terminate();
+    await activePdf?.destroy();
   }
 
   // Generate Searchable PDF if requested
@@ -599,7 +625,7 @@ export async function runOcrOnSinglePdfPage(
     const scaleY = pageHeight / canvas.height;
 
     options.onProgress?.('Recognizing text with Web Worker...', 0.3);
-    const ocrResult = await worker.recognize(canvas);
+    const ocrResult = await worker.recognize(canvas, {}, { blocks: true });
     const recognizedText = ocrResult.data.text.trim();
     const confidence = Math.round(ocrResult.data.confidence || 0);
 

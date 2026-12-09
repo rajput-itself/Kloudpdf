@@ -29,6 +29,8 @@ export interface ToolWorkspaceOptionsState {
   pdfToWordLang: 'eng' | 'hin' | 'spa' | 'fra' | 'deu';
   extractedTables: ExtractedPdfTable[];
   excelExportFormat: 'xlsx' | 'csv';
+  excelConversionMode: 'auto' | 'no-ocr' | 'ocr';
+  excelWorksheetLayout: 'multiple-sheets' | 'one-sheet';
   ocrSearchablePdf: boolean;
   ocrLanguage: 'eng' | 'hin' | 'spa' | 'fra' | 'deu';
   pdfToPptxMode: PptxConversionMode;
@@ -306,13 +308,19 @@ export const TOOL_HANDLERS: Partial<Record<ToolId, ToolHandler>> = {
     let tablesToExport = options.extractedTables;
     if (tablesToExport.length === 0) {
       const extRes = await extractTablesFromPdf(primaryFile, {
-        enableOcrFallback: options.ocrSearchablePdf,
+        conversionMode: options.excelConversionMode,
+        enableOcrFallback: options.excelConversionMode !== 'no-ocr' && options.ocrSearchablePdf,
         ocrLanguage: options.ocrLanguage,
         onProgress: (cur, tot, st) => setProgressDetail(st || `Scanning page ${cur} of ${tot}`),
       });
       tablesToExport = extRes.tables;
     }
-    const exported = exportTablesToSpreadsheet(tablesToExport, options.excelExportFormat, baseName);
+    const exported = exportTablesToSpreadsheet(
+      tablesToExport,
+      options.excelExportFormat,
+      baseName,
+      options.excelWorksheetLayout
+    );
     return singlePdf(exported.blob, exported.filename);
   },
 
