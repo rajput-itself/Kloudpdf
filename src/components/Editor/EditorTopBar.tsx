@@ -33,6 +33,7 @@ interface EditorTopBarProps {
   onResetZoom: () => void;
   onDownload: () => void;
   onBack: () => void;
+  onChangeFile?: () => void;
   onResetEdits: () => void;
   isExporting: boolean;
   hasEdits: boolean;
@@ -58,6 +59,7 @@ export const EditorTopBar: React.FC<EditorTopBarProps> = ({
   onResetZoom,
   onDownload,
   onBack,
+  onChangeFile,
   onResetEdits,
   isExporting,
   hasEdits,
@@ -128,6 +130,18 @@ export const EditorTopBar: React.FC<EditorTopBarProps> = ({
           <span className="doc-title">{documentName || 'Document.pdf'}</span>
           {hasEdits && <span className="doc-unsaved-badge">Modified</span>}
         </div>
+        {onChangeFile && (
+          <button
+            type="button"
+            className="topbar-back-btn"
+            onClick={onChangeFile}
+            title="Start with other file"
+            aria-label="Start with other file"
+            style={{ marginLeft: '4px' }}
+          >
+            <span className="back-text">Start with other file</span>
+          </button>
+        )}
       </div>
 
       {/* Middle section: History & Zoom controls */}
