@@ -35,7 +35,9 @@ export const CompletedView: React.FC<CompletedViewProps> = ({ result, onReset })
   const isTxt = result.filename.toLowerCase().endsWith('.txt');
 
   let downloadLabel = 'Download PDF';
-  if (isZip) downloadLabel = 'Download All (ZIP)';
+  if (/\.xlsx$/i.test(result.filename)) downloadLabel = 'Download Excel workbook';
+  else if (/\.csv$/i.test(result.filename)) downloadLabel = 'Download CSV';
+  else if (isZip) downloadLabel = 'Download All (ZIP)';
   else if (isPng) downloadLabel = 'Download PNG';
   else if (isWebp) downloadLabel = 'Download WebP';
   else if (isJpg) downloadLabel = 'Download JPG';

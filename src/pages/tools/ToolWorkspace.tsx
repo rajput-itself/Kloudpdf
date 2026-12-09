@@ -33,6 +33,10 @@ import { PDFPageThumbnail } from '../../components/PDFPreview/PDFPageThumbnail';
 import { ToolSeoSection } from '../../components/SEO/ToolSeoSection';
 import { TOOL_SEO } from '../../config/seo';
 import { ProcessingView } from './ProcessingView';
+import { editGeometryCell, placeCells } from '../../services/conversion/tableGeometry';
+import type { OcrLanguage } from '../../services/pdf/ocr';
+import { ColumnReview } from './ColumnReview';
+import { checkTableRows } from '../../services/conversion/tableChecks';
 import { CompletedView } from './CompletedView';
 import { Button } from '../../components/common/Button/Button';
 import { formatBytes, isValidFileType } from '../../utils/file';
@@ -120,8 +124,11 @@ interface ToolSessionSnapshot {
   excelFitToWidth?: boolean;
   selectedPptxSlides?: number[];
   pdfToWordOcr?: boolean;
+  excelOcrLanguage?: OcrLanguage;
   pdfToWordLang?: 'eng' | 'hin' | 'spa' | 'fra' | 'deu';
   excelExportFormat?: 'xlsx' | 'csv';
+  excelConversionMode?: 'auto' | 'no-ocr' | 'ocr';
+  excelWorksheetLayout?: 'multiple-sheets' | 'one-sheet';
   pdfToPptxMode?: PptxConversionMode;
   pdfToPptxAspect?: PptxAspectRatio;
   plainOrMdText?: string;
@@ -243,7 +250,39 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({
   const [excelExportFormat, setExcelExportFormat] = useState<'xlsx' | 'csv'>(
     () => s?.excelExportFormat ?? 'xlsx'
   );
+  const [excelConversionMode, setExcelConversionMode] = useState<'auto' | 'no-ocr' | 'ocr'>(
+    () => s?.excelConversionMode ?? 'auto'
+  );
+  const [excelWorksheetLayout, setExcelWorksheetLayout] = useState<'multiple-sheets' | 'one-sheet'>(
+    () => s?.excelWorksheetLayout ?? 'multiple-sheets'
+  );
   const [isExtractingTables, setIsExtractingTables] = useState<boolean>(false);
+
+  const [ocrLanguage, setOcrLanguage] = useState<OcrLanguage>(() => s?.excelOcrLanguage ?? 'eng');
+  const previewRequest = useRef(0);
+  const excelFile = tool.id === 'pdf-to-excel' ? files[0] : undefined;
+  useEffect(() => {
+    setExtractedTables([]);
+    setTableWarnings([]);
+    if (!excelFile) {
+      setIsExtractingTables(false);
+      return;
+    }
+    const controller = new AbortController();
+    setIsExtractingTables(true);
+    void import('../../services/conversion/pdfToExcel').then(module =>
+      module.extractTablesFromPdf(excelFile, { conversionMode: excelConversionMode, ocrLanguage, signal: controller.signal })
+    ).then(result => {
+      if (controller.signal.aborted) return;
+      setExtractedTables(result.tables);
+      setTableWarnings(result.warnings);
+    }).catch(() => {
+      if (!controller.signal.aborted) setTableWarnings(['The PDF could not be read. Try another file or extraction mode.']);
+    }).finally(() => {
+      if (!controller.signal.aborted) setIsExtractingTables(false);
+    });
+    return () => controller.abort();
+  }, [excelFile, excelConversionMode, ocrLanguage]);
 
   // PDF to PowerPoint options
   const [pdfToPptxMode, setPdfToPptxMode] = useState<PptxConversionMode>(
@@ -295,7 +334,7 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({
   );
 
   // OCR defaults for PDF-to-Excel table extraction
-  const ocrLanguage = 'eng' as const;
+
   const ocrSearchablePdf = true;
 
   // Blank pages detection
@@ -405,6 +444,9 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({
       pdfToWordOcr,
       pdfToWordLang,
       excelExportFormat,
+      excelConversionMode,
+      excelOcrLanguage: ocrLanguage,
+      excelWorksheetLayout,
       pdfToPptxMode,
       pdfToPptxAspect,
       plainOrMdText,
@@ -458,6 +500,9 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({
     pdfToWordOcr,
     pdfToWordLang,
     excelExportFormat,
+    excelConversionMode,
+    ocrLanguage,
+    excelWorksheetLayout,
     pdfToPptxMode,
     pdfToPptxAspect,
     plainOrMdText,
@@ -530,6 +575,7 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({
 
   // Load PDF.js document when a PDF file is chosen
   const loadSinglePdfDoc = async (file: File, options?: { preserveSession?: boolean }) => {
+    const request = ++previewRequest.current;
     const savedPages = initialSnapshotRef.current?.pages;
     const savedFormValues = initialSnapshotRef.current?.formFieldValues;
     const hasSavedPages = Boolean(options?.preserveSession && savedPages && savedPages.length > 0);
@@ -537,6 +583,7 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({
     try {
       const buffer = await file.arrayBuffer();
       const doc = await loadPdfDocument(buffer);
+      if (request !== previewRequest.current) { await doc.destroy(); return; }
       setPdfDoc(doc);
       setPageCount(doc.numPages);
 
@@ -575,24 +622,6 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({
           initialPages.push({ pageNumber: i, rotation: 0, selected: true });
         }
         setPages(canReuseSavedPages ? resolvedSavedPages : initialPages);
-      } else if (tool.id === 'pdf-to-excel') {
-        const initialPages: PDFPageInfo[] = [];
-        for (let i = 1; i <= doc.numPages; i++) {
-          initialPages.push({ pageNumber: i, rotation: 0, selected: true });
-        }
-        setPages(canReuseSavedPages ? resolvedSavedPages : initialPages);
-        setIsExtractingTables(true);
-        try {
-          const { extractTablesFromPdf } = await import('../../services/conversion/pdfToExcel');
-          const tableRes = await extractTablesFromPdf(file, {
-            enableOcrFallback: ocrSearchablePdf,
-            ocrLanguage: ocrLanguage,
-          });
-          setExtractedTables(tableRes.tables);
-          setTableWarnings(tableRes.warnings);
-        } finally {
-          setIsExtractingTables(false);
-        }
       } else {
         const initialPages: PDFPageInfo[] = [];
         for (let i = 1; i <= doc.numPages; i++) {
@@ -605,6 +634,7 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({
         setPages(canReuseSavedPages ? resolvedSavedPages : initialPages);
       }
     } catch (err: unknown) {
+      if (request !== previewRequest.current) return;
       console.error('Failed to load PDF preview:', err);
       const msg = err instanceof Error ? err.message : '';
       if (msg.toLowerCase().includes('password') || msg.toLowerCase().includes('encrypted')) {
@@ -975,6 +1005,7 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({
   };
 
   const handleReset = () => {
+    previewRequest.current++;
     if (pdfDoc) {
       pdfDoc.destroy();
     }
@@ -1057,6 +1088,8 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({
           pdfToWordLang,
           extractedTables,
           excelExportFormat,
+          excelConversionMode,
+          excelWorksheetLayout,
           ocrSearchablePdf,
           ocrLanguage,
           pdfToPptxMode,
@@ -2002,19 +2035,26 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({
                       </div>
                     ) : extractedTables.length === 0 ? (
                       <div className="conversion-hint-box">
-                        No structured tables detected yet. Click Export Spreadsheet to attempt full-document table extraction, or enable OCR fallback for scanned tables.
+                        No table detected. For a scanned table, choose Force OCR below.
                       </div>
                     ) : (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-                        {extractedTables.map((tbl, tblIdx) => (
+                        {extractedTables.map((tbl, tblIdx) => {
+                          const checks = checkTableRows(tbl.rows);
+                          return (
                           <div key={tbl.id} className="doc-preview-box" style={{ overflowX: 'auto' }}>
                             <div style={{ fontWeight: 600, fontSize: '13px', marginBottom: '8px', color: '#1a73e8' }}>
                               {tbl.title} ({tbl.source === 'ocr' ? 'OCR Extraction' : 'Digital Text'})
                             </div>
+                            {pdfDoc && tbl.geometry && <ColumnReview doc={pdfDoc} table={tbl}
+                              onChange={updated => setExtractedTables(prev => prev.map(t => t.id === updated.id ? updated : t))} />}
+                            {Array.from(checks, ([row, message]) => <div key={row} role="status">
+                              Row {row + 1}: {message}
+                            </div>)}
                             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px' }}>
                               <tbody>
                                 {tbl.rows.map((row, rIdx) => {
-                                  const isLowConf = tbl.lowConfidenceRows.includes(rIdx);
+                                  const isLowConf = tbl.lowConfidenceRows.includes(rIdx) || checks.has(rIdx);
                                   return (
                                     <tr
                                       key={rIdx}
@@ -2036,20 +2076,15 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({
                                             }}
                                             onChange={(e) => {
                                               const nextVal = e.target.value;
-                                              setExtractedTables((prev) =>
-                                                prev.map((t, ti) =>
-                                                  ti !== tblIdx
-                                                    ? t
-                                                    : {
-                                                        ...t,
-                                                        rows: t.rows.map((r, ri) =>
-                                                          ri !== rIdx
-                                                            ? r
-                                                            : r.map((cv, ci) => (ci === cIdx ? nextVal : cv))
-                                                        ),
-                                                      }
-                                                )
-                                              );
+                                              setExtractedTables(prev => prev.map((t, index) => {
+                                                if (index !== tblIdx) return t;
+                                                if (t.geometry) {
+                                                  const geometry = editGeometryCell(t.geometry, rIdx, cIdx, nextVal);
+                                                  return { ...t, geometry, ...placeCells(geometry) };
+                                                }
+                                                return { ...t, rows: t.rows.map((r, i) => i === rIdx
+                                                  ? r.map((v, c) => c === cIdx ? nextVal : v) : r) };
+                                              }));
                                             }}
                                           />
                                         </td>
@@ -2060,7 +2095,7 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({
                               </tbody>
                             </table>
                           </div>
-                        ))}
+                        );})}
                       </div>
                     )}
                   </div>
@@ -2666,6 +2701,40 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({
                 {tool.id === 'pdf-to-excel' && (
                   <>
                     <div className="form-group">
+                      <label className="form-label" htmlFor="excel-conversion-mode">Conversion Mode</label>
+                      <select
+                        id="excel-conversion-mode"
+                        className="form-select"
+                        value={excelConversionMode}
+                        onChange={e => setExcelConversionMode(e.target.value as typeof excelConversionMode)}
+                      >
+                        <option value="auto">Auto (Text + OCR fallback)</option>
+                        <option value="no-ocr">No OCR (Text layer only)</option>
+                        <option value="ocr">Force OCR (Scanned PDFs)</option>
+                      </select>
+                    </div>
+                    {excelConversionMode !== 'no-ocr' && <div className="form-group">
+                      <label className="form-label" htmlFor="excel-ocr-language">OCR language</label>
+                      <select id="excel-ocr-language" className="form-select" value={ocrLanguage}
+                        onChange={e => setOcrLanguage(e.target.value as OcrLanguage)}>
+                        <option value="eng">English</option><option value="hin">Hindi</option>
+                        <option value="spa">Spanish</option><option value="fra">French</option>
+                        <option value="deu">German</option>
+                      </select>
+                    </div>}
+                    <div className="form-group">
+                      <label className="form-label" htmlFor="excel-worksheet-layout">Worksheet Layout</label>
+                      <select
+                        id="excel-worksheet-layout"
+                        className="form-select"
+                        value={excelWorksheetLayout}
+                        onChange={(e) => setExcelWorksheetLayout(e.target.value as 'multiple-sheets' | 'one-sheet')}
+                      >
+                        <option value="multiple-sheets">Multiple Sheets (Per table)</option>
+                        <option value="one-sheet">One Sheet (Combined)</option>
+                      </select>
+                    </div>
+                    <div className="form-group">
                       <label className="form-label" htmlFor="excel-export-format">Export Format</label>
                       <select
                         id="excel-export-format"
@@ -2924,6 +2993,7 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({
                   <Button
                     variant="primary"
                     size="lg"
+                    disabled={tool.id === 'pdf-to-excel' && (isExtractingTables || !extractedTables.length)}
                     onClick={handleExecute}
                     style={{ width: '100%' }}
                   >
