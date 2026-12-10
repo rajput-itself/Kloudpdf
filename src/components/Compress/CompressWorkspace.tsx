@@ -18,8 +18,8 @@ import {
 import { ToolDefinition, ToolId } from '../../types';
 import { Button } from '../common/Button/Button';
 import { FileUpload } from '../FileUpload/FileUpload';
+import { ToolPageLayout } from '../tools/ToolPageLayout';
 import { setWorkspaceBusy } from '../../services/updates/updateCoordinator';
-import { ToolSeoSection } from '../SEO/ToolSeoSection';
 import { formatBytes, downloadBlob } from '../../utils/file';
 import { loadPdfDocument, renderPageToCanvas } from '../../services/pdf/render';
 import {
@@ -239,6 +239,22 @@ export const CompressWorkspace: React.FC<CompressWorkspaceProps> = ({
     void clearWorkspaceFiles('compress');
   };
 
+  if (!file) {
+    return (
+      <ToolPageLayout tool={tool} onBack={onBack} onSelectTool={onSelectTool}>
+        <FileUpload
+          tool={tool}
+          onFilesSelected={(files) => {
+            if (files.length > 0 && files[0]) {
+              setFile(files[0]);
+              void saveWorkspaceFiles('compress', [files[0]]);
+            }
+          }}
+        />
+      </ToolPageLayout>
+    );
+  }
+
   return (
     <div className="compress-workspace">
       {/* Top Navigation Bar */}
@@ -255,28 +271,24 @@ export const CompressWorkspace: React.FC<CompressWorkspaceProps> = ({
           </Button>
           <div className="compress-doc-info">
             <span className="compress-doc-title">
-              {file ? file.name : 'Compress PDF'}
+              {file.name}
             </span>
-            {file && (
-              <span className="compress-size-pill">
-                {formatBytes(file.size)}
-              </span>
-            )}
+            <span className="compress-size-pill">
+              {formatBytes(file.size)}
+            </span>
           </div>
         </div>
 
         <div className="compress-topbar-right">
-          {file && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleReset}
-              icon={<RotateCcw size={15} />}
-              disabled={isProcessing}
-            >
-              Reset
-            </Button>
-          )}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleReset}
+            icon={<RotateCcw size={15} />}
+            disabled={isProcessing}
+          >
+            Reset
+          </Button>
 
           {result && (
             <Button
@@ -292,29 +304,7 @@ export const CompressWorkspace: React.FC<CompressWorkspaceProps> = ({
       </header>
 
       {/* Main Workspace Layout */}
-      {!file ? (
-        <>
-          <div className="compress-upload-container">
-            <div className="compress-hero-box">
-              <h1>Compress PDF Size Locally</h1>
-              <p>
-                Reduce PDF file size locally inside your browser without uploading files
-              </p>
-            </div>
-            <FileUpload
-              tool={tool}
-              onFilesSelected={(files) => {
-                if (files.length > 0 && files[0]) {
-                  setFile(files[0]);
-                  void saveWorkspaceFiles('compress', [files[0]]);
-                }
-              }}
-            />
-          </div>
-          {onSelectTool && <ToolSeoSection toolId={tool.id} onSelectTool={onSelectTool} />}
-        </>
-      ) : (
-        <div className="compress-body">
+      <div className="compress-body">
           {/* Left Controls Panel */}
           <aside className="compress-sidebar">
             <h2 className="compress-sidebar-title">Compression Level</h2>
@@ -727,7 +717,6 @@ export const CompressWorkspace: React.FC<CompressWorkspaceProps> = ({
             </section>
           </main>
         </div>
-      )}
     </div>
   );
 };

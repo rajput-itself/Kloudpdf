@@ -79,6 +79,10 @@ const ICON_MAP: Record<ToolId, LucideIcon> = {
   protect: ShieldCheck,
 };
 
+export function getToolIconComponent(toolId: ToolId): LucideIcon {
+  return ICON_MAP[toolId] || Files;
+}
+
 export const ToolCard: React.FC<ToolCardProps> = ({ tool, onSelect }) => {
   const Icon = ICON_MAP[tool.id] || Files;
 
