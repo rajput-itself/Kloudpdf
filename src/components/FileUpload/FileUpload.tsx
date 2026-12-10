@@ -9,6 +9,22 @@ interface FileUploadProps {
   onFilesSelected: (files: File[]) => void;
 }
 
+function getSelectButtonLabel(tool: ToolDefinition): string {
+  const acc = tool.acceptedFileTypes.toLowerCase();
+  if (acc.includes('.docx') || acc.includes('.doc')) return 'Select Word document';
+  if (acc.includes('.xlsx') || acc.includes('.xls') || acc.includes('.csv')) return 'Select Excel file';
+  if (acc.includes('.pptx') || acc.includes('.ppt')) return 'Select PowerPoint file';
+  if (acc.includes('.html') || acc.includes('.htm')) return 'Select HTML file';
+  if (acc.includes('.txt') || acc.includes('.md')) return tool.id === 'markdown-to-pdf' ? 'Select Markdown file' : 'Select Text file';
+  if ((acc.includes('.jpg') || acc.includes('.png') || acc.includes('.webp')) && !acc.includes('.pdf')) {
+    return tool.acceptMultiple ? 'Select images' : 'Select image';
+  }
+  if (acc.includes('.pdf')) {
+    return tool.acceptMultiple ? 'Select PDF files' : 'Select PDF file';
+  }
+  return tool.acceptMultiple ? 'Select Files' : 'Select File';
+}
+
 export const FileUpload: React.FC<FileUploadProps> = ({ tool, onFilesSelected }) => {
   const [isDragOver, setIsDragOver] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -96,8 +112,14 @@ export const FileUpload: React.FC<FileUploadProps> = ({ tool, onFilesSelected })
 
         <div className="upload-prompt">
           <p className="upload-prompt-primary">
-            Drag & drop your {tool.acceptMultiple ? 'files' : 'file'} here, or{' '}
-            <span className="upload-prompt-browse">browse</span>
+            {isDragOver ? (
+              'Drop to load into workspace'
+            ) : (
+              <>
+                Drag & drop your {tool.acceptMultiple ? 'files' : 'file'} here, or{' '}
+                <span className="upload-prompt-browse">browse</span>
+              </>
+            )}
           </p>
           <p className="upload-prompt-hint">
             Supported format: {tool.acceptedFileTypes.replace(/,/g, ', ')}
@@ -113,7 +135,7 @@ export const FileUpload: React.FC<FileUploadProps> = ({ tool, onFilesSelected })
             handleButtonClick();
           }}
         >
-          Select {tool.acceptMultiple ? 'Files' : 'File'}
+          {getSelectButtonLabel(tool)}
         </button>
 
         <div className="upload-privacy-note">

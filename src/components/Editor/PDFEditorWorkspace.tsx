@@ -2,7 +2,6 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
 import { PDFDocument, degrees } from 'pdf-lib';
 import { ToolDefinition, ToolId } from '../../types';
-import { ToolSeoSection } from '../SEO/ToolSeoSection';
 import {
   EditorObject,
   EditorToolMode,
@@ -26,6 +25,7 @@ import { MetadataModal } from './MetadataModal';
 import { ValidationModal } from './ValidationModal';
 import { CropModal, CropInsets } from './CropModal';
 import { FileUpload } from '../FileUpload/FileUpload';
+import { ToolPageLayout } from '../tools/ToolPageLayout';
 import { loadPdfDocument, renderPageToDataUrl } from '../../services/pdf/render';
 import { exportEditedPdf } from '../../services/pdf/editorExport';
 import {
@@ -1789,42 +1789,26 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
       return <SkeletonPDFPreview minHeight="100vh" />;
     }
     return (
-      <div className="editor-upload-screen" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
-        <div className="container editor-upload-container">
-          <button
-            type="button"
-            className="editor-back-link"
-            onClick={handleBackToTools}
-            aria-label="Back to tools"
-          >
-            ← Back to PDF Tools
-          </button>
-
-          <div className="editor-upload-header">
-            <h1 className="editor-upload-title">{tool.name}</h1>
-            <p className="editor-upload-description">{tool.description}</p>
-            
-    </div>
-
-          {errorMessage && (
+      <ToolPageLayout
+        tool={tool}
+        onBack={handleBackToTools}
+        onSelectTool={onSelectTool}
+        errorBanner={
+          errorMessage ? (
             <div className="editor-error-banner" role="alert">
               <AlertCircle size={18} />
               <span>{errorMessage}</span>
-              
-    </div>
-          )}
-
-          <div className="editor-dropzone-wrapper">
-            <FileUpload
-              tool={tool}
-              onFilesSelected={(selected) => {
-                if (selected.length > 0) loadDocument(selected[0]!);
-              }}
-            />
-          </div>
-        </div>
-        {onSelectTool && <ToolSeoSection toolId={tool.id} onSelectTool={onSelectTool} />}
-      </div>
+            </div>
+          ) : undefined
+        }
+      >
+        <FileUpload
+          tool={tool}
+          onFilesSelected={(selected) => {
+            if (selected.length > 0) loadDocument(selected[0]!);
+          }}
+        />
+      </ToolPageLayout>
     );
   }
 

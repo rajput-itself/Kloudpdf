@@ -7,9 +7,14 @@ import './ToolSeoSection.css';
 interface ToolSeoSectionProps {
   toolId: ToolId;
   onSelectTool: (toolId: ToolId) => void;
+  variant?: 'default' | 'landing';
 }
 
-export const ToolSeoSection: React.FC<ToolSeoSectionProps> = ({ toolId, onSelectTool }) => {
+export const ToolSeoSection: React.FC<ToolSeoSectionProps> = ({
+  toolId,
+  onSelectTool,
+  variant = 'default',
+}) => {
   const seo = TOOL_SEO[toolId];
   if (!seo) return null;
 
@@ -27,22 +32,28 @@ export const ToolSeoSection: React.FC<ToolSeoSectionProps> = ({ toolId, onSelect
           </div>
 
           <div className="tool-seo-grid">
-            <div className="tool-seo-card">
-              <h3 className="tool-seo-subheading">How It Works Locally</h3>
-              <ol className="tool-seo-ordered-list">
-                {seo.howToSteps.map((step, i) => (
-                  <li key={i}>{step}</li>
-                ))}
-              </ol>
-            </div>
+            {variant !== 'landing' && (
+              <div className="tool-seo-card">
+                <h3 className="tool-seo-subheading">How It Works Locally</h3>
+                <ol className="tool-seo-ordered-list">
+                  {seo.howToSteps.map((step, i) => (
+                    <li key={i}>{step}</li>
+                  ))}
+                </ol>
+              </div>
+            )}
 
-            <div className="tool-seo-card">
-              <h3 className="tool-seo-subheading">Capabilities &amp; Verified Limitations</h3>
-              <ul className="tool-seo-list">
-                {seo.benefits.map((b, i) => (
-                  <li key={`b-${i}`}>{b}</li>
-                ))}
-              </ul>
+            <div className="tool-seo-card" style={variant === 'landing' ? { gridColumn: '1 / -1' } : undefined}>
+              <h3 className="tool-seo-subheading">
+                {variant === 'landing' ? 'Verified Capabilities & Limitations' : 'Capabilities & Verified Limitations'}
+              </h3>
+              {variant !== 'landing' && (
+                <ul className="tool-seo-list">
+                  {seo.benefits.map((b, i) => (
+                    <li key={`b-${i}`}>{b}</li>
+                  ))}
+                </ul>
+              )}
               <ul className="tool-seo-list tool-seo-limitations">
                 {seo.limitations.map((lim, i) => (
                   <li key={`l-${i}`}>

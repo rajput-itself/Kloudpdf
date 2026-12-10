@@ -1,0 +1,243 @@
+/* Shared Modern Centred Tool Landing Page Layout */
+
+.kp-tool-landing {
+  width: 100%;
+  background-color: var(--color-bg);
+  color: var(--color-text-main);
+}
+
+.kp-tool-landing-inner {
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 20px 16px 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+@media (min-width: 768px) {
+  .kp-tool-landing-inner {
+    padding: 28px 32px 48px;
+    gap: 32px;
+  }
+}
+
+.kp-tool-back-row {
+  display: flex;
+  align-items: center;
+}
+
+.kp-tool-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--color-text-secondary);
+  background: none;
+  border: none;
+  padding: 6px 2px;
+  min-height: 36px;
+  cursor: pointer;
+  border-radius: var(--radius-md);
+  transition: color var(--transition-fast);
+}
+
+.kp-tool-back-btn:hover {
+  color: var(--color-primary);
+}
+
+.kp-tool-hero {
+  max-width: 720px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+}
+
+.kp-tool-hero-icon {
+  width: 60px;
+  height: 60px;
+  border-radius: 15px;
+  background-color: var(--color-primary-light);
+  border: 1px solid color-mix(in srgb, var(--color-primary) 20%, var(--color-border));
+  color: var(--color-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.kp-tool-hero-title {
+  font-size: 28px;
+  line-height: 1.18;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  color: var(--color-text-main);
+  margin: 0;
+}
+
+@media (min-width: 768px) {
+  .kp-tool-hero-title {
+    font-size: 38px;
+  }
+}
+
+.kp-tool-hero-desc {
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--color-text-secondary);
+  max-width: 60ch;
+  margin: 0;
+}
+
+@media (min-width: 768px) {
+  .kp-tool-hero-desc {
+    font-size: 16px;
+  }
+}
+
+.kp-tool-upload-slot {
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.kp-tool-privacy-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px 24px;
+  padding: 4px 0;
+}
+
+.kp-tool-privacy-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+
+.kp-tool-privacy-icon {
+  color: var(--color-success);
+  flex-shrink: 0;
+}
+
+.kp-tool-section {
+  width: 100%;
+  max-width: 1060px;
+  margin: 0 auto;
+  padding-top: 24px;
+  border-top: 1px solid var(--color-border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.kp-tool-section-title {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--color-text-main);
+  letter-spacing: -0.015em;
+  margin: 0;
+}
+
+.kp-tool-feature-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+}
+
+@media (min-width: 768px) {
+  .kp-tool-feature-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.kp-tool-feature-card {
+  background-color: var(--color-bg-card);
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.kp-tool-feature-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background-color: var(--color-bg-subtle);
+  border: 1px solid var(--color-border);
+  color: var(--color-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.kp-tool-feature-heading {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--color-text-main);
+  margin: 4px 0 0;
+}
+
+.kp-tool-feature-copy {
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--color-text-secondary);
+  margin: 0;
+}
+
+.kp-tool-steps-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 14px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+@media (min-width: 768px) {
+  .kp-tool-steps-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.kp-tool-step-card {
+  background-color: var(--color-bg-card);
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  padding: 18px 20px;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.kp-tool-step-num {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background-color: var(--color-primary-light);
+  color: var(--color-primary);
+  font-size: 13px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.kp-tool-step-text {
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--color-text-secondary);
+  margin: 0;
+}

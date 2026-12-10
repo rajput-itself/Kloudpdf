@@ -29,10 +29,10 @@ import {
 import type * as XLSX from 'xlsx';
 import { ToolDefinition, ToolId, ProcessingState, ProcessedResult, PDFPageInfo } from '../../types';
 import { FileUpload } from '../../components/FileUpload/FileUpload';
+import { ToolPageLayout } from '../../components/tools/ToolPageLayout';
 import { SkeletonUpload, SkeletonTable } from '../../components/common/Skeleton/Skeleton';
 import { setWorkspaceBusy } from '../../services/updates/updateCoordinator';
 import { PDFPageThumbnail } from '../../components/PDFPreview/PDFPageThumbnail';
-import { ToolSeoSection } from '../../components/SEO/ToolSeoSection';
 import { TOOL_SEO } from '../../config/seo';
 import { ProcessingView } from './ProcessingView';
 import { editGeometryCell, placeCells } from '../../services/conversion/tableGeometry';
@@ -1140,6 +1140,54 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({
     }
   };
 
+  if (processingState === 'idle') {
+    const quickFooter =
+      tool.id === 'html-to-pdf' ? (
+        <div style={{ textAlign: 'center', marginTop: '0.25rem' }}>
+          <span className="text-xs text-secondary" style={{ marginRight: '0.5rem' }}>
+            Don&apos;t have an HTML file?
+          </span>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={handleStartWithHtmlCode}
+          >
+            <Code size={14} />
+            <span>Enter or Paste HTML Code</span>
+          </button>
+        </div>
+      ) : tool.id === 'text-to-pdf' || tool.id === 'markdown-to-pdf' ? (
+        <div style={{ textAlign: 'center', marginTop: '0.25rem' }}>
+          <span className="text-xs text-secondary" style={{ marginRight: '0.5rem' }}>
+            Don&apos;t have a file handy?
+          </span>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={handleStartWithTextOrMd}
+          >
+            <FileText size={14} />
+            <span>Type or Paste {tool.id === 'markdown-to-pdf' ? 'Markdown' : 'Text'}</span>
+          </button>
+        </div>
+      ) : undefined;
+
+    return (
+      <ToolPageLayout
+        tool={tool}
+        onBack={onBack}
+        onSelectTool={onSelectTool}
+        uploadFooter={quickFooter}
+      >
+        {isRestoringFiles ? (
+          <SkeletonUpload />
+        ) : (
+          <FileUpload tool={tool} onFilesSelected={handleFilesSelected} />
+        )}
+      </ToolPageLayout>
+    );
+  }
+
   return (
     <div className="workspace-container">
       <div className="container">
@@ -1150,7 +1198,7 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({
               <ArrowLeft size={16} />
               <span>Back to PDF Tools</span>
             </button>
-            {(files.length > 0 || processingState !== 'idle') && (
+            {files.length > 0 && (
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
@@ -1173,45 +1221,6 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({
 
         {/* Workspace Body */}
         <div className="workspace-content">
-          {processingState === 'idle' && isRestoringFiles && <SkeletonUpload />}
-          {processingState === 'idle' && !isRestoringFiles && (
-            <div>
-              <FileUpload tool={tool} onFilesSelected={handleFilesSelected} />
-
-              {/* Special quick action for HTML / Text / Markdown to PDF */}
-              {tool.id === 'html-to-pdf' && (
-                <div style={{ textAlign: 'center', marginTop: '1.25rem' }}>
-                  <span className="text-xs text-secondary" style={{ marginRight: '0.5rem' }}>
-                    Don't have an HTML file?
-                  </span>
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    onClick={handleStartWithHtmlCode}
-                  >
-                    <Code size={14} />
-                    <span>Enter or Paste HTML Code</span>
-                  </button>
-                </div>
-              )}
-
-              {(tool.id === 'text-to-pdf' || tool.id === 'markdown-to-pdf') && (
-                <div style={{ textAlign: 'center', marginTop: '1.25rem' }}>
-                  <span className="text-xs text-secondary" style={{ marginRight: '0.5rem' }}>
-                    Don't have a file handy?
-                  </span>
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    onClick={handleStartWithTextOrMd}
-                  >
-                    <FileText size={14} />
-                    <span>Type or Paste {tool.id === 'markdown-to-pdf' ? 'Markdown' : 'Text'}</span>
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
 
           {processingState === 'processing' && (
             <ProcessingView statusText={statusText} progressDetail={progressDetail} />
@@ -3064,9 +3073,6 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({
           )}
         </div>
       </div>
-      {processingState === 'idle' && onSelectTool && (
-        <ToolSeoSection toolId={tool.id} onSelectTool={onSelectTool} />
-      )}
     </div>
   );
 };

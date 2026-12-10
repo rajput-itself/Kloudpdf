@@ -16,8 +16,8 @@ import {
 import { ToolDefinition, ToolId } from '../../types';
 import { Button } from '../common/Button/Button';
 import { FileUpload } from '../FileUpload/FileUpload';
+import { ToolPageLayout } from '../tools/ToolPageLayout';
 import { setWorkspaceBusy } from '../../services/updates/updateCoordinator';
-import { ToolSeoSection } from '../SEO/ToolSeoSection';
 import {
   runOcrOnImageOrPdf,
   OcrResult,
@@ -279,61 +279,26 @@ export const OCRWorkspace: React.FC<OCRWorkspaceProps> = ({
   // 1. Initial State: No file uploaded
   if (!file) {
     return (
-      <div className="ocr-workspace-screen">
-        <div className="container ocr-container">
-          <button type="button" className="ocr-back-link" onClick={onBack} aria-label="Back to tools">
-            ← Back to PDF Tools
-          </button>
-
-          <div className="ocr-upload-header">
-            <h1 className="ocr-upload-title">{tool.name}</h1>
-            <p className="ocr-upload-description">
-              Recognize and extract selectable text from scanned PDFs and JPG/PNG images using local browser Web Workers
-            </p>
-          </div>
-
-          {errorMessage && (
+      <ToolPageLayout
+        tool={tool}
+        onBack={onBack}
+        onSelectTool={onSelectTool}
+        errorBanner={
+          errorMessage ? (
             <div className="ocr-error-banner" role="alert">
               <AlertCircle size={18} />
               <span>{errorMessage}</span>
             </div>
-          )}
-
-          <div className="ocr-dropzone-wrapper">
-            <FileUpload
-              tool={tool}
-              onFilesSelected={(selected) => {
-                if (selected.length > 0) handleFileSelected(selected[0]!);
-              }}
-            />
-          </div>
-
-          <div className="ocr-features-strip">
-            <div className="ocr-feature-item">
-              <Languages size={18} className="text-primary" />
-              <div>
-                <strong>Multi-Language OCR</strong>
-                <p>Support for English, Hindi (हिन्दी), Spanish, French, and German.</p>
-              </div>
-            </div>
-            <div className="ocr-feature-item">
-              <ScanText size={18} className="text-primary" />
-              <div>
-                <strong>Searchable PDF Generation</strong>
-                <p>Embeds transparent selectable text matching original page coordinates.</p>
-              </div>
-            </div>
-              <div className="ocr-feature-item">
-              <FileEdit size={18} className="text-primary" />
-              <div>
-                <strong>Editable in PDF Editor</strong>
-                <p>Open recognized documents directly inside KloudPDF’s visual editor</p>
-              </div>
-            </div>
-          </div>
-        </div>
-        {onSelectTool && <ToolSeoSection toolId={tool.id} onSelectTool={onSelectTool} />}
-      </div>
+          ) : undefined
+        }
+      >
+        <FileUpload
+          tool={tool}
+          onFilesSelected={(selected) => {
+            if (selected.length > 0) handleFileSelected(selected[0]!);
+          }}
+        />
+      </ToolPageLayout>
     );
   }
 

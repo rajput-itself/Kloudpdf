@@ -13,8 +13,8 @@ import {
 import { ToolDefinition, ToolId } from '../../types';
 import { Button } from '../common/Button/Button';
 import { FileUpload } from '../FileUpload/FileUpload';
+import { ToolPageLayout } from '../tools/ToolPageLayout';
 import { setWorkspaceBusy } from '../../services/updates/updateCoordinator';
-import { ToolSeoSection } from '../SEO/ToolSeoSection';
 import { loadPdfDocument, renderPageToCanvas } from '../../services/pdf/render';
 import {
   applyPermanentRedaction,
@@ -288,47 +288,14 @@ export const RedactWorkspace: React.FC<RedactWorkspaceProps> = ({
   // 1. Initial State: Upload
   if (!file) {
     return (
-      <div className="redact-screen">
-        <div className="container redact-container">
-          <button type="button" className="redact-back-link" onClick={onBack} aria-label="Back">
-            ← Back to PDF Tools
-          </button>
-
-          <div className="redact-upload-header">
-            <h1 className="redact-title">{tool.name}</h1>
-            <p className="redact-subtitle">
-              Permanently remove sensitive text, graphics, and image regions from PDF pages in your browser
-            </p>
-          </div>
-
-          <div className="redact-dropzone-wrapper">
-            <FileUpload
-              tool={tool}
-              onFilesSelected={(files) => {
-                if (files.length > 0) handleFileSelected(files[0]!);
-              }}
-            />
-          </div>
-
-          <div className="redact-security-checklist">
-            <div className="redact-security-card">
-              <ShieldAlert size={18} className="text-danger" />
-              <div>
-                <strong>Content elimination</strong>
-                <p>Removes underlying text glyphs and stream operators so redacted text cannot be searched or copied</p>
-              </div>
-            </div>
-            <div className="redact-security-card">
-              <Lock size={18} className="text-primary" />
-              <div>
-                <strong>Local sanitization</strong>
-                <p>Metadata stripping and export validation run directly in browser memory</p>
-              </div>
-            </div>
-          </div>
-        </div>
-        {onSelectTool && <ToolSeoSection toolId={tool.id} onSelectTool={onSelectTool} />}
-      </div>
+      <ToolPageLayout tool={tool} onBack={onBack} onSelectTool={onSelectTool}>
+        <FileUpload
+          tool={tool}
+          onFilesSelected={(files) => {
+            if (files.length > 0) handleFileSelected(files[0]!);
+          }}
+        />
+      </ToolPageLayout>
     );
   }
 
