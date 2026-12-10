@@ -76,7 +76,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
   onOpenBeforeAfter,
   hasContentModifications = false,
 }) => {
-  const [openMenu, setOpenMenu] = useState<'shape' | 'insert' | null>(null);
+  const [openMenu, setOpenMenu] = useState<'shape' | 'insert' | 'markup' | null>(null);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
   const toolbarRef = useRef<HTMLDivElement | null>(null);
 
@@ -148,6 +148,55 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
           </React.Fragment>
         );
       })}
+    </div>
+  );
+
+  const renderMarkupMenu = (extraClass: string) => (
+    <div className={`toolbar-dropdown-menu ${extraClass}`} role="menu">
+      <button
+        type="button"
+        className={`dropdown-item ${activeMode === 'highlight' ? 'active' : ''}`}
+        onClick={() => {
+          onSelectMode('highlight');
+          setOpenMenu(null);
+        }}
+      >
+        <Highlighter size={15} />
+        <span>Highlight</span>
+      </button>
+      <button
+        type="button"
+        className={`dropdown-item ${activeMode === 'whiteout' ? 'active' : ''}`}
+        onClick={() => {
+          onSelectMode('whiteout');
+          setOpenMenu(null);
+        }}
+      >
+        <Eraser size={15} />
+        <span>Whiteout</span>
+      </button>
+      <button
+        type="button"
+        className={`dropdown-item ${activeMode === 'drawing' ? 'active' : ''}`}
+        onClick={() => {
+          onSelectMode('drawing');
+          setOpenMenu(null);
+        }}
+      >
+        <PenTool size={15} />
+        <span>Draw</span>
+      </button>
+      <button
+        type="button"
+        className={`dropdown-item ${activeMode === 'note' ? 'active' : ''}`}
+        onClick={() => {
+          onSelectMode('note');
+          setOpenMenu(null);
+        }}
+      >
+        <StickyNote size={15} />
+        <span>Note</span>
+      </button>
     </div>
   );
 
@@ -272,53 +321,30 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
           {openMenu === 'insert' && renderInsertMenu('toolbar-dropdown-inline')}
         </div>
 
-        {/* 7. Highlight */}
-        <button
-          type="button"
-          className={`toolbar-btn ${activeMode === 'highlight' ? 'active' : ''}`}
-          onClick={() => onSelectMode('highlight')}
-          title="Highlight Box (H)"
-          aria-label="Highlight tool"
-        >
-          <Highlighter size={18} />
-          <span className="toolbar-btn-text">Highlight</span>
-        </button>
+        {/* 7. Markup Dropdown: Highlight, Whiteout, Draw, Note */}
+        <div className="toolbar-dropdown-container">
+          <button
+            type="button"
+            className={`toolbar-btn ${
+              activeMode === 'highlight' ||
+              activeMode === 'whiteout' ||
+              activeMode === 'drawing' ||
+              activeMode === 'note'
+                ? 'active'
+                : ''
+            }`}
+            onClick={() => setOpenMenu((m) => (m === 'markup' ? null : 'markup'))}
+            aria-expanded={openMenu === 'markup'}
+            aria-haspopup="menu"
+            title="Markup tools: Highlight, Whiteout, Draw, Note"
+          >
+            <Highlighter size={18} />
+            <span className="toolbar-btn-text">Markup</span>
+            <ChevronDown size={12} className="chevron" />
+          </button>
 
-        {/* 8. Whiteout */}
-        <button
-          type="button"
-          className={`toolbar-btn ${activeMode === 'whiteout' ? 'active' : ''}`}
-          onClick={() => onSelectMode('whiteout')}
-          title="Whiteout Mask (Cover unwanted text cleanly)"
-          aria-label="Whiteout tool"
-        >
-          <Eraser size={18} />
-          <span className="toolbar-btn-text">Whiteout</span>
-        </button>
-
-        {/* 9. Freehand Draw */}
-        <button
-          type="button"
-          className={`toolbar-btn ${activeMode === 'drawing' ? 'active' : ''}`}
-          onClick={() => onSelectMode('drawing')}
-          title="Freehand Draw (D)"
-          aria-label="Draw tool"
-        >
-          <PenTool size={18} />
-          <span className="toolbar-btn-text">Draw</span>
-        </button>
-
-        {/* 10. Note */}
-        <button
-          type="button"
-          className={`toolbar-btn ${activeMode === 'note' ? 'active' : ''}`}
-          onClick={() => onSelectMode('note')}
-          title="Add Sticky Note (N)"
-          aria-label="Note tool"
-        >
-          <StickyNote size={18} />
-          <span className="toolbar-btn-text">Note</span>
-        </button>
+          {openMenu === 'markup' && renderMarkupMenu('toolbar-dropdown-inline')}
+        </div>
 
         {/* 11. Signature */}
         <button
@@ -378,6 +404,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
       {/* Unclipped Mobile Dropdown Menus */}
       {openMenu === 'shape' && renderShapeMenu('toolbar-dropdown-mobile')}
       {openMenu === 'insert' && renderInsertMenu('toolbar-dropdown-mobile')}
+      {openMenu === 'markup' && renderMarkupMenu('toolbar-dropdown-mobile')}
     </div>
   );
 };

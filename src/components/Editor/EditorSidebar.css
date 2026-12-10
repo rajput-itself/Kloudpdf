@@ -1,5 +1,5 @@
 .editor-sidebar {
-  width: 204px;
+  width: 180px;
   background-color: var(--color-bg-card);
   border-right: 1px solid var(--color-border);
   display: flex;
@@ -234,7 +234,7 @@
   .editor-sidebar {
     position: fixed;
     top: 52px;
-    bottom: 0;
+    bottom: 40px;
     left: 0;
     width: 220px;
     background-color: var(--color-bg-card);
@@ -254,7 +254,7 @@
     align-items: center;
     gap: 5px;
     position: fixed;
-    top: 60px;
+    top: 108px;
     left: 12px;
     background-color: var(--color-bg-card);
     color: var(--color-text-main);
@@ -280,7 +280,7 @@
     top: 52px;
     left: 0;
     right: 0;
-    bottom: 0;
+    bottom: 40px;
     background-color: rgba(9, 9, 11, 0.45);
     z-index: 35;
     animation: fadeInBackdrop 150ms ease-out;
@@ -294,4 +294,14 @@
       opacity: 1;
     }
   }
+}
+
+.sidebar-page-actions {
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+
+.sidebar-page-item:hover .sidebar-page-actions,
+.sidebar-page-item:focus-within .sidebar-page-actions {
+  opacity: 1;
 }

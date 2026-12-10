@@ -1,0 +1,75 @@
+/* KloudPDF Global Page Transition System */
+
+:root {
+  --kp-page-transition-duration: 600ms;
+  --kp-page-transition-distance: 24px;
+  --kp-page-transition-easing: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.kp-page-transition {
+  width: 100%;
+  min-height: 100%;
+}
+
+.kp-page-transition--animate {
+  animation: kp-fade-slide-in var(--kp-page-transition-duration) var(--kp-page-transition-easing) both;
+  will-change: opacity, transform;
+}
+
+@keyframes kp-fade-slide-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--kp-page-transition-distance));
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Native View Transition API progressive enhancement for route content */
+::view-transition-old(kp-main-stage) {
+  animation: kp-vt-fade-out 180ms ease-out both;
+}
+
+::view-transition-new(kp-main-stage) {
+  animation: kp-fade-slide-in var(--kp-page-transition-duration) var(--kp-page-transition-easing) both;
+}
+
+@keyframes kp-vt-fade-out {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+
+/* Intentional theme toggle smoothing (never applied during initial startup) */
+html.kp-theme-animated body,
+html.kp-theme-animated .app-layout,
+html.kp-theme-animated .header,
+html.kp-theme-animated .footer {
+  transition: background-color 180ms ease, color 180ms ease, border-color 180ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kp-page-transition--animate {
+    animation: none !important;
+    transform: none !important;
+  }
+
+  ::view-transition-old(kp-main-stage),
+  ::view-transition-new(kp-main-stage) {
+    animation: none !important;
+  }
+
+  html.kp-theme-animated body,
+  html.kp-theme-animated .app-layout,
+  html.kp-theme-animated .header,
+  html.kp-theme-animated .footer {
+    transition: none !important;
+  }
+}
