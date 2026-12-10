@@ -5,8 +5,17 @@ import { HomePage } from './pages/Home/HomePage';
 import { Modal } from './components/common/Modal/Modal';
 import { TOOLS } from './config/tools';
 import { ToolId } from './types';
-import { Loader2 } from 'lucide-react';
 import { CorporateRouteId } from './config/site';
+import {
+  SkeletonPage,
+  SkeletonPDFPreview,
+  SkeletonToolPage,
+} from './components/common/Skeleton/Skeleton';
+import {
+  PageTransition,
+  NavigationTrigger,
+  runWithViewTransition,
+} from './components/common/PageTransition/PageTransition';
 import { resolveAppRoute, ResolvedRoute } from './utils/routing';
 import {
   loadRouteScroll,
@@ -68,6 +77,7 @@ export default function App() {
   const [route, setRoute] = useState<ResolvedRoute>(() =>
     resolveAppRoute(window.location.pathname, window.location.hash)
   );
+  const [navType, setNavType] = useState<NavigationTrigger>('INITIAL');
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     try {
       return localStorage.getItem('kloudpdf_theme') === 'dark' ? 'dark' : 'light';
@@ -115,17 +125,22 @@ export default function App() {
 
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('pagehide', persistScroll);
-    window.addEventListener('beforeunload', persistScroll);
+    const onPageShow = (e: PageTransitionEvent) => {
+      if (e.persisted) {
+        setNavType('BFCACHE');
+      }
+    };
+    window.addEventListener('pageshow', onPageShow);
     return () => {
       cancelRestore();
       if (scrollTimer !== undefined) window.clearTimeout(scrollTimer);
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('pagehide', persistScroll);
-      window.removeEventListener('beforeunload', persistScroll);
+      window.removeEventListener('pageshow', onPageShow);
     };
   }, [routeKey]);
 
-  // Sync theme attribute on documentElement
+  // Sync theme attribute on documentElement; only enable color transitions after first paint
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
     try {
@@ -133,6 +148,10 @@ export default function App() {
     } catch {
       // Ignore storage failures
     }
+    const raf = window.requestAnimationFrame(() => {
+      document.documentElement.classList.add('kp-theme-animated');
+    });
+    return () => window.cancelAnimationFrame(raf);
   }, [theme]);
 
   // Listen for Service Worker update notifications
@@ -147,20 +166,29 @@ export default function App() {
 
   // Normalize legacy hash URLs / trailing slashes & synchronize browser history navigation
   useEffect(() => {
-    const syncFromLocation = () => {
+    const normalizeInitial = () => {
+      const next = resolveAppRoute(window.location.pathname, window.location.hash);
+      if (next.redirectTo) {
+        window.history.replaceState(null, '', next.redirectTo);
+        setNavType('REPLACE');
+        setRoute(next);
+      }
+    };
+    const onPopOrHash = () => {
       const next = resolveAppRoute(window.location.pathname, window.location.hash);
       if (next.redirectTo) {
         window.history.replaceState(null, '', next.redirectTo);
       }
+      setNavType('POP');
       setRoute(next);
     };
 
-    syncFromLocation();
-    window.addEventListener('popstate', syncFromLocation);
-    window.addEventListener('hashchange', syncFromLocation);
+    normalizeInitial();
+    window.addEventListener('popstate', onPopOrHash);
+    window.addEventListener('hashchange', onPopOrHash);
     return () => {
-      window.removeEventListener('popstate', syncFromLocation);
-      window.removeEventListener('hashchange', syncFromLocation);
+      window.removeEventListener('popstate', onPopOrHash);
+      window.removeEventListener('hashchange', onPopOrHash);
     };
   }, []);
 
@@ -185,7 +213,10 @@ export default function App() {
     isExplicitNavRef.current = true;
     saveRouteScroll(toolId, 0);
     window.history.pushState(null, '', `/${toolId}/`);
-    setRoute({ kind: 'tool', toolId, canonicalPath: `/${toolId}/` });
+    runWithViewTransition(() => {
+      setNavType('PUSH');
+      setRoute({ kind: 'tool', toolId, canonicalPath: `/${toolId}/` });
+    });
     window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
@@ -195,7 +226,10 @@ export default function App() {
     isExplicitNavRef.current = true;
     saveRouteScroll('home', 0);
     window.history.pushState(null, '', '/');
-    setRoute({ kind: 'home', canonicalPath: '/' });
+    runWithViewTransition(() => {
+      setNavType('PUSH');
+      setRoute({ kind: 'home', canonicalPath: '/' });
+    });
     window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
@@ -205,7 +239,10 @@ export default function App() {
     isExplicitNavRef.current = true;
     saveRouteScroll(getRouteScrollKey(resolved), 0);
     window.history.pushState(null, '', resolved.canonicalPath || targetPath);
-    setRoute(resolved);
+    runWithViewTransition(() => {
+      setNavType('PUSH');
+      setRoute(resolved);
+    });
     window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
@@ -267,6 +304,7 @@ export default function App() {
       )}
 
       <main id="main-content" className="main-content">
+        <PageTransition routeKey={routeKey} navigationType={navType}>
         {route.kind === 'not-found' ? (
           <div style={{ textAlign: 'center', padding: '5rem 1.5rem', maxWidth: '540px', margin: '0 auto' }}>
             <h1 style={{ fontSize: '2.25rem', fontWeight: 700, letterSpacing: '-0.025em', marginBottom: '0.75rem' }}>404 — Page Not Found</h1>
@@ -285,14 +323,7 @@ export default function App() {
             </a>
           </div>
         ) : route.kind === 'corporate' ? (
-          <Suspense
-            fallback={
-              <div className="route-loader-fallback" style={{ minHeight: '50vh' }}>
-                <Loader2 size={28} className="spin-icon" />
-                <p className="route-loader-label">Loading page…</p>
-              </div>
-            }
-          >
+          <Suspense fallback={<SkeletonPage label="Loading page" />}>
             <CorporatePage
               pageId={route.corporateId as CorporateRouteId}
               onNavigateHome={handleNavigateHome}
@@ -301,14 +332,7 @@ export default function App() {
           </Suspense>
         ) : selectedTool ? (
           selectedTool.id === 'edit-pdf' ? (
-            <Suspense
-              fallback={
-                <div className="route-loader-fallback">
-                  <Loader2 size={28} className="spin-icon" />
-                  <p className="route-loader-label">Loading PDF Editor…</p>
-                </div>
-              }
-            >
+            <Suspense fallback={<SkeletonPDFPreview minHeight="calc(100vh - 56px)" />}>
               <PDFEditorWorkspace
                 tool={selectedTool}
                 onBack={handleNavigateHome}
@@ -317,14 +341,7 @@ export default function App() {
               />
             </Suspense>
           ) : selectedTool.id === 'ocr-pdf' ? (
-            <Suspense
-              fallback={
-                <div className="route-loader-fallback">
-                  <Loader2 size={28} className="spin-icon" />
-                  <p className="route-loader-label">Loading OCR PDF Workspace…</p>
-                </div>
-              }
-            >
+            <Suspense fallback={<SkeletonToolPage label="Loading OCR PDF Workspace" />}>
               <OCRWorkspace
                 tool={selectedTool}
                 onBack={handleNavigateHome}
@@ -336,14 +353,7 @@ export default function App() {
               />
             </Suspense>
           ) : selectedTool.id === 'redact-pdf' ? (
-            <Suspense
-              fallback={
-                <div className="route-loader-fallback">
-                  <Loader2 size={28} className="spin-icon" />
-                  <p className="route-loader-label">Loading Redaction Workspace…</p>
-                </div>
-              }
-            >
+            <Suspense fallback={<SkeletonToolPage label="Loading Redaction Workspace" />}>
               <RedactWorkspace
                 tool={selectedTool}
                 onBack={handleNavigateHome}
@@ -351,14 +361,7 @@ export default function App() {
               />
             </Suspense>
           ) : selectedTool.id === 'compress-pdf' ? (
-            <Suspense
-              fallback={
-                <div className="route-loader-fallback">
-                  <Loader2 size={28} className="spin-icon" />
-                  <p className="route-loader-label">Loading PDF Compressor…</p>
-                </div>
-              }
-            >
+            <Suspense fallback={<SkeletonToolPage label="Loading PDF Compressor" />}>
               <CompressWorkspace
                 tool={selectedTool}
                 onBack={handleNavigateHome}
@@ -366,14 +369,7 @@ export default function App() {
               />
             </Suspense>
           ) : selectedTool.id === 'batch-pdf' ? (
-            <Suspense
-              fallback={
-                <div className="route-loader-fallback">
-                  <Loader2 size={28} className="spin-icon" />
-                  <p className="route-loader-label">Loading Batch PDF Workspace…</p>
-                </div>
-              }
-            >
+            <Suspense fallback={<SkeletonToolPage label="Loading Batch PDF Workspace" />}>
               <BatchWorkspace
                 tool={selectedTool}
                 onBack={handleNavigateHome}
@@ -381,14 +377,7 @@ export default function App() {
               />
             </Suspense>
           ) : (
-            <Suspense
-              fallback={
-                <div className="route-loader-fallback" style={{ minHeight: '50vh' }}>
-                  <Loader2 size={28} className="spin-icon" />
-                  <p className="route-loader-label">Loading {selectedTool.name}…</p>
-                </div>
-              }
-            >
+            <Suspense fallback={<SkeletonToolPage label={`Loading ${selectedTool.name}`} />}>
               <ToolWorkspace
                 key={selectedTool.id}
                 tool={selectedTool}
@@ -400,6 +389,7 @@ export default function App() {
         ) : (
           <HomePage onSelectTool={handleSelectTool} />
         )}
+        </PageTransition>
       </main>
 
       {selectedTool?.id !== 'edit-pdf' &&

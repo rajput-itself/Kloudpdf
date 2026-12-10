@@ -43,6 +43,7 @@ import {
   clearSessionState,
   saveWorkspaceFiles,
   loadWorkspaceFiles,
+  clearWorkspaceFiles,
 } from '../../utils/sessionState';
 import {
   EditorDeltaCommand,
@@ -50,6 +51,7 @@ import {
   createDeltaCommand,
 } from '../../utils/historyStack';
 import { AlertCircle, ScanText } from 'lucide-react';
+import { SkeletonPDFPreview } from '../common/Skeleton/Skeleton';
 import './PDFEditorWorkspace.css';
 
 interface PDFEditorWorkspaceProps {
@@ -1773,16 +1775,10 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
   // 1. Initial State: No document loaded yet
   if (!file || !pdfDoc) {
     if (isRestoringSession) {
-      return (
-        <div className="editor-upload-screen">
-          <div className="container editor-upload-container" style={{ textAlign: 'center', padding: '4rem 1rem' }}>
-            <p className="editor-upload-description">Restoring previous document session…</p>
-          </div>
-        </div>
-      );
+      return <SkeletonPDFPreview minHeight="100vh" />;
     }
     return (
-      <div className="editor-upload-screen">
+      <div className="editor-upload-screen" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
         <div className="container editor-upload-container">
           <button
             type="button"
@@ -1839,7 +1835,27 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
         onBack={handleBackToTools}
         onChangeFile={() => {
           if (window.confirm('Are you sure you want to start with another file? Any unsaved changes will be lost.')) {
+            void clearWorkspaceFiles('editor');
+            clearSessionState('editor_currentPage');
+            clearSessionState('editor_zoom');
+            clearSessionState('editor_activeMode');
+            clearSessionState('editor_objects');
+            clearSessionState('editor_contentEdits');
+            clearSessionState('editor_scrollTop');
+            if (pdfDoc) {
+              pdfDoc.destroy();
+            }
+            setPdfDoc(null);
             setFile(null);
+            setObjects([]);
+            setContentEdits({ modifiedTexts: {}, modifiedImages: {} });
+            setExistingTexts({});
+            setExistingImages({});
+            setSelectedObjectId(null);
+            setSelectedExistingTextId(null);
+            setSelectedExistingImageId(null);
+            setCurrentPage(1);
+            setActiveMode('select');
           }
         }}
         onResetEdits={handleResetEdits}
@@ -1917,6 +1933,7 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
               onUpdateExistingText={handleUpdateExistingText}
               onCommitExistingText={handleFlushExistingTextHistory}
               onDeleteExistingText={handleDeleteExistingText}
+              onDoneExistingText={() => setSelectedExistingTextId(null)}
               onRevertExistingText={handleRevertExistingText}
               selectedExistingImage={selectedExistingImage}
               onReplaceExistingImage={handleReplaceExistingImage}
@@ -2115,6 +2132,138 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
         previewThumbnail={pageThumbnails[currentPage]}
         onApplyCrop={handleApplyCrop}
       />
+
+      {/* 40px Bottom Status Bar: Page Navigation (Left) & Zoom/Fullscreen (Right) */}
+      <div
+        role="toolbar"
+        aria-label="Page navigation and zoom controls"
+        style={{
+          position: 'relative',
+          flexShrink: 0,
+          width: '100%',
+          height: '40px',
+          zIndex: 25,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          padding: '0 12px',
+          gap: '8px',
+          overflowX: 'auto',
+          whiteSpace: 'nowrap',
+          backgroundColor: 'var(--color-bg-card)',
+          borderTop: '1px solid var(--color-border)',
+          fontFamily: "'Inter', system-ui, -apple-system, sans-serif",
+          fontSize: '13px',
+          color: 'var(--color-text-main)',
+        }}
+      >
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+        <button
+          type="button"
+          className="topbar-icon-btn"
+          disabled={currentPage <= 1}
+          onClick={() => handleSelectPage(Math.max(1, currentPage - 1))}
+          aria-label="Previous page"
+          title="Previous page"
+        >
+          ‹
+        </button>
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontWeight: 500 }}>
+          <input
+            type="text"
+            inputMode="numeric"
+            value={currentPage}
+            onChange={(e) => {
+              const digits = e.target.value.replace(/\D/g, '');
+              if (!digits) return;
+              const val = Number(digits);
+              if (Number.isFinite(val) && val >= 1 && val <= pageDimensions.length) {
+                handleSelectPage(val);
+              }
+            }}
+            aria-label="Current page number"
+            style={{
+              width: '24px',
+              height: '24px',
+              textAlign: 'right',
+              fontSize: '13px',
+              fontWeight: 500,
+              color: 'var(--color-text-main)',
+              background: 'transparent',
+              border: 'none',
+              padding: 0,
+              outline: 'none',
+            }}
+          />
+          <span style={{ color: 'var(--color-text-secondary)' }}>/ {Math.max(1, pageDimensions.length)}</span>
+        </div>
+        <button
+          type="button"
+          className="topbar-icon-btn"
+          disabled={currentPage >= pageDimensions.length}
+          onClick={() => handleSelectPage(Math.min(pageDimensions.length, currentPage + 1))}
+          aria-label="Next page"
+          title="Next page"
+        >
+          ›
+        </button>
+        </div>
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+        <button
+          type="button"
+          className="topbar-icon-btn"
+          onClick={() => setZoom((z) => Math.max(0.4, Number((z - 0.15).toFixed(2))))}
+          aria-label="Zoom out"
+          title="Zoom out"
+        >
+          −
+        </button>
+        <button
+          type="button"
+          className="topbar-icon-btn"
+          onClick={() => setZoom(1.0)}
+          aria-label="Reset zoom to 100%"
+          title="Reset zoom"
+          style={{ minWidth: '46px', fontWeight: 500 }}
+        >
+          {Math.round(zoom * 100)}%
+        </button>
+        <button
+          type="button"
+          className="topbar-icon-btn"
+          onClick={() => setZoom((z) => Math.min(2.5, Number((z + 0.15).toFixed(2))))}
+          aria-label="Zoom in"
+          title="Zoom in"
+        >
+          +
+        </button>
+        <button
+          type="button"
+          className="topbar-icon-btn"
+          onClick={handleFitWidth}
+          aria-label="Fit to width"
+          title="Fit to width"
+        >
+          Fit
+        </button>
+        <div className="topbar-divider" />
+        <button
+          type="button"
+          className="topbar-icon-btn"
+          onClick={() => {
+            if (document.fullscreenElement) {
+              document.exitFullscreen().catch(() => {});
+            } else {
+              document.documentElement.requestFullscreen().catch(() => {});
+            }
+          }}
+          aria-label="Toggle fullscreen"
+          title="Toggle fullscreen"
+        >
+          ⛶
+        </button>
+        </div>
+      </div>
     </div>
   );
 };

@@ -29,6 +29,7 @@ import {
 import type * as XLSX from 'xlsx';
 import { ToolDefinition, ToolId, ProcessingState, ProcessedResult, PDFPageInfo } from '../../types';
 import { FileUpload } from '../../components/FileUpload/FileUpload';
+import { SkeletonUpload, SkeletonTable } from '../../components/common/Skeleton/Skeleton';
 import { PDFPageThumbnail } from '../../components/PDFPreview/PDFPageThumbnail';
 import { ToolSeoSection } from '../../components/SEO/ToolSeoSection';
 import { TOOL_SEO } from '../../config/seo';
@@ -170,6 +171,7 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({
   const s = initialSnapshotRef.current;
 
   const [processingState, setProcessingState] = useState<ProcessingState>('idle');
+  const [isRestoringFiles, setIsRestoringFiles] = useState<boolean>(true);
   const [files, setFiles] = useState<File[]>([]);
   const [pdfDoc, setPdfDoc] = useState<pdfjsLib.PDFDocumentProxy | null>(null);
   const [pageCount, setPageCount] = useState<number>(0);
@@ -402,6 +404,7 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({
         await handleFilesSelected(savedFiles, { preserveSession: true });
       }
       hasHydratedWorkspaceRef.current = true;
+      setIsRestoringFiles(false);
     });
     return () => {
       cancelled = true;
@@ -1160,7 +1163,8 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({
 
         {/* Workspace Body */}
         <div className="workspace-content">
-          {processingState === 'idle' && (
+          {processingState === 'idle' && isRestoringFiles && <SkeletonUpload />}
+          {processingState === 'idle' && !isRestoringFiles && (
             <div>
               <FileUpload tool={tool} onFilesSelected={handleFilesSelected} />
 
@@ -2062,8 +2066,8 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({
                     )}
 
                     {isExtractingTables ? (
-                      <div style={{ padding: '2rem', textAlign: 'center', color: '#5f6368' }}>
-                        Scanning document coordinates for tables...
+                      <div style={{ padding: '0.5rem 0' }}>
+                        <SkeletonTable rows={6} cols={4} />
                       </div>
                     ) : extractedTables.length === 0 ? (
                       <div className="conversion-hint-box">

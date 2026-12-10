@@ -193,7 +193,7 @@ export const MetadataModal: React.FC<MetadataModalProps> = ({
                   className="meta-input-control"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  placeholder="e.g. Annual Financial Report"
+                  placeholder="Enter document title"
                   disabled={isSaving}
                 />
               </div>
@@ -206,7 +206,7 @@ export const MetadataModal: React.FC<MetadataModalProps> = ({
                   className="meta-input-control"
                   value={author}
                   onChange={(e) => setAuthor(e.target.value)}
-                  placeholder="e.g. Jane Doe"
+                  placeholder="Enter author name"
                   disabled={isSaving}
                 />
               </div>
@@ -219,7 +219,7 @@ export const MetadataModal: React.FC<MetadataModalProps> = ({
                   className="meta-input-control"
                   value={subject}
                   onChange={(e) => setSubject(e.target.value)}
-                  placeholder="e.g. Summary of quarterly operations"
+                  placeholder="Enter subject or description"
                   disabled={isSaving}
                 />
               </div>
@@ -232,7 +232,7 @@ export const MetadataModal: React.FC<MetadataModalProps> = ({
                   className="meta-input-control"
                   value={keywordsStr}
                   onChange={(e) => setKeywordsStr(e.target.value)}
-                  placeholder="finance, report, 2026, audit"
+                  placeholder="Enter keywords, separated by commas"
                   disabled={isSaving}
                 />
               </div>

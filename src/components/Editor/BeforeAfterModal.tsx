@@ -82,7 +82,9 @@ export const BeforeAfterModal: React.FC<BeforeAfterModalProps> = ({
         <div className="diff-preview-container">
           {(viewMode === 'split' || viewMode === 'original') && (
             <div className="diff-preview-pane">
-              <span className="diff-pane-badge badge-orig">Original</span>
+              <div className="diff-pane-header">
+                <span className="diff-pane-badge badge-orig">Original</span>
+              </div>
               <div className="diff-img-wrapper">
                 {originalThumbnail ? (
                   <img src={originalThumbnail} alt="Original Page Preview" />
@@ -95,7 +97,9 @@ export const BeforeAfterModal: React.FC<BeforeAfterModalProps> = ({
 
           {(viewMode === 'split' || viewMode === 'edited') && (
             <div className="diff-preview-pane">
-              <span className="diff-pane-badge badge-edited">Edited</span>
+              <div className="diff-pane-header">
+                <span className="diff-pane-badge badge-edited">Edited Version</span>
+              </div>
               <div className="diff-img-wrapper">
                 {editedThumbnail || originalThumbnail ? (
                   <img src={editedThumbnail || originalThumbnail} alt="Edited Page Preview" />
@@ -109,27 +113,38 @@ export const BeforeAfterModal: React.FC<BeforeAfterModalProps> = ({
 
         {/* Changes Summary Ledger */}
         <div className="diff-summary-panel">
-          <h4 className="diff-summary-title">Summary of Document Changes:</h4>
+          <h4 className="diff-summary-title">Summary of Document Changes ({totalModifications})</h4>
           <div className="diff-chips-row">
-            <div className="diff-chip">
-              <FileText size={14} className="text-primary" />
-              <span>{replacedTexts.length} text{replacedTexts.length === 1 ? '' : 's'} replaced</span>
-            </div>
-            <div className="diff-chip">
-              <AlertTriangle size={14} className="text-danger" />
-              <span>{deletedTexts.length} text{deletedTexts.length === 1 ? '' : 's'} removed</span>
-            </div>
-            <div className="diff-chip">
-              <ImageIcon size={14} className="text-primary" />
-              <span>
-                {replacedImages.length + deletedImages.length} image modification
-                {replacedImages.length + deletedImages.length === 1 ? '' : 's'}
-              </span>
-            </div>
-            <div className="diff-chip">
-              <Layers size={14} className="text-primary" />
-              <span>{objects.length} overlay element{objects.length === 1 ? '' : 's'} added</span>
-            </div>
+            {replacedTexts.length > 0 && (
+              <div className="diff-chip">
+                <FileText size={14} className="text-primary" />
+                <span>{replacedTexts.length} text{replacedTexts.length === 1 ? '' : 's'} replaced</span>
+              </div>
+            )}
+            {deletedTexts.length > 0 && (
+              <div className="diff-chip">
+                <AlertTriangle size={14} className="text-danger" />
+                <span>{deletedTexts.length} text{deletedTexts.length === 1 ? '' : 's'} removed</span>
+              </div>
+            )}
+            {replacedImages.length + deletedImages.length > 0 && (
+              <div className="diff-chip">
+                <ImageIcon size={14} className="text-primary" />
+                <span>
+                  {replacedImages.length + deletedImages.length} image modification
+                  {replacedImages.length + deletedImages.length === 1 ? '' : 's'}
+                </span>
+              </div>
+            )}
+            {objects.length > 0 && (
+              <div className="diff-chip">
+                <Layers size={14} className="text-primary" />
+                <span>{objects.length} overlay element{objects.length === 1 ? '' : 's'} added</span>
+              </div>
+            )}
+            {totalModifications === 0 && (
+              <span style={{ fontSize: '12px', color: '#64748B' }}>No unsaved edits on this document yet.</span>
+            )}
           </div>
 
           {/* List specific modifications */}

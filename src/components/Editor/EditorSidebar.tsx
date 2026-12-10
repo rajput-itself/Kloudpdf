@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Skeleton } from '../common/Skeleton/Skeleton';
 import {
   ChevronLeft,
   ChevronRight,
@@ -185,8 +186,8 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
                           loading="lazy"
                         />
                       ) : (
-                        <div className="thumb-placeholder">
-                          <span>{pageNum}</span>
+                        <div className="thumb-placeholder" aria-busy="true">
+                          <Skeleton width="100%" height="100%" borderRadius={4} />
                         </div>
                       )}
                       {edits > 0 && (
