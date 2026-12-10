@@ -326,24 +326,8 @@ export const AboutPage: React.FC<AboutPageProps> = ({
         {/* 7. Parent Company */}
         <section className="about-section" aria-labelledby="about-company-heading">
           <div className="about-company-card">
-            <div className="about-company-content">
-              <div className="about-company-brand-row">
-                <img
-                  src={`${import.meta.env.BASE_URL}kloudpdf-logo.png`}
-                  alt="KloudPDF"
-                  className="about-company-logo brand-logo-light"
-                  width={132}
-                  height={44}
-                />
-                <img
-                  src={`${import.meta.env.BASE_URL}kloudpdf-logo-dark.png`}
-                  alt="KloudPDF"
-                  className="about-company-logo brand-logo-dark"
-                  width={132}
-                  height={44}
-                />
-                <span className="about-company-by-pill">by {SITE_CONFIG.parentCompany.shortName}</span>
-              </div>
+            <div className="about-company-info">
+              <span className="about-card-kicker">Parent Company</span>
               <h2 id="about-company-heading" className="about-section-heading">
                 A product by AAPRIN
               </h2>
@@ -351,14 +335,16 @@ export const AboutPage: React.FC<AboutPageProps> = ({
                 KloudPDF is a product developed by {SITE_CONFIG.parentCompany.name}, with a focus on
                 creating practical, accessible and user-centric digital solutions.
               </p>
+            </div>
+            <div className="about-company-action">
               <a
                 href={`${SITE_CONFIG.parentCompany.url}/`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="about-external-link"
+                className="btn btn-secondary btn-md about-company-cta"
               >
-                <span>Visit official website: aaprin.com</span>
-                <ExternalLink size={14} aria-hidden="true" />
+                <span>Visit aaprin.com</span>
+                <ExternalLink size={15} aria-hidden="true" />
               </a>
             </div>
           </div>
@@ -407,7 +393,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({
               </a>
               <a
                 href="/contact/"
-                className="btn btn-outline btn-md about-cta-secondary"
+                className="btn btn-secondary btn-md about-cta-secondary"
                 onClick={(e) => handleInternalLink(e, () => onNavigatePath('/contact/'))}
               >
                 <span>Contact Us</span>

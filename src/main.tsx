@@ -2,6 +2,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
 import './styles/global.css';
+import './components/common/Button/Button.css';
 import './components/SEO/ToolSeoSection.css';
 import './pages/Corporate/CorporatePage.css';
 import './pages/Corporate/AboutPage.css';
