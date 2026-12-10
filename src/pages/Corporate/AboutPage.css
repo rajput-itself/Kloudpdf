@@ -21,7 +21,7 @@
 
 @media (min-width: 768px) {
   .about-container {
-    gap: 52px;
+    gap: 44px;
   }
 }
 
@@ -411,58 +411,41 @@
   border: 1px solid var(--color-border);
   border-radius: 16px;
   padding: 24px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 20px;
 }
 
 @media (min-width: 768px) {
   .about-company-card {
-    padding: 34px 40px;
+    padding: 32px 36px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 32px;
   }
 }
 
-.about-company-content {
+.about-company-info {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 12px;
+  gap: 8px;
+  min-width: 0;
+  max-width: 64ch;
 }
 
-.about-company-brand-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
+.about-company-action {
+  flex-shrink: 0;
 }
 
-.about-company-logo {
-  height: 36px;
-  width: auto;
-  object-fit: contain;
-}
-
-.about-company-by-pill {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--color-text-secondary);
-  background-color: var(--color-bg-subtle);
-  border: 1px solid var(--color-border);
-  border-radius: 999px;
-  padding: 3px 10px;
-}
-
-.about-external-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--color-primary);
-  margin-top: 4px;
-}
-
-.about-external-link:hover {
-  color: var(--color-primary-hover);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+@media (max-width: 420px) {
+  .about-company-action,
+  .about-company-cta {
+    width: 100%;
+    justify-content: center;
+  }
 }
 
 /* Commitment Grid */
@@ -490,8 +473,10 @@
 .about-commitment-item {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 16px 18px;
+  gap: 10px;
+  padding: 14px 16px;
+  min-height: 58px;
+  height: 100%;
   background-color: var(--color-bg-card);
   border: 1px solid var(--color-border);
   border-radius: 12px;
@@ -511,7 +496,7 @@
 }
 
 .about-commitment-text {
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 500;
   color: var(--color-text-main);
   line-height: 1.4;
