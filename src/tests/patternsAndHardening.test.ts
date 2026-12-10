@@ -22,6 +22,11 @@ import { buildHomeJsonLd, buildToolJsonLd, buildCorporateJsonLd } from '../utils
 import { TOOLS } from '../config/tools';
 import { TOOL_SEO } from '../config/seo';
 import { EditorObject } from '../types/editor';
+import {
+  getCurrentBuildInfo,
+  isSafeToUpdate,
+  setWorkspaceBusy,
+} from '../services/updates/updateCoordinator';
 
 describe('Architecture Patterns & Security Hardening', () => {
   test('Ingest Chain rejects spoofed PDFs and passes valid PDFs', async () => {
@@ -266,5 +271,21 @@ describe('Architecture Patterns & Security Hardening', () => {
 
     const aboutLd = buildCorporateJsonLd('about') as { '@graph': Array<Record<string, unknown>> };
     assert.ok(aboutLd['@graph'].some((n) => n['@type'] === 'AboutPage'));
+  });
+
+  test('UpdateCoordinator protects active workspaces from disruptive reloads', () => {
+    const info = getCurrentBuildInfo();
+    assert.ok(info.buildId && info.version);
+    assert.strictEqual(isSafeToUpdate(), true);
+
+    setWorkspaceBusy('editor', true);
+    assert.strictEqual(isSafeToUpdate(), false);
+
+    setWorkspaceBusy('ocr', true);
+    setWorkspaceBusy('editor', false);
+    assert.strictEqual(isSafeToUpdate(), false);
+
+    setWorkspaceBusy('ocr', false);
+    assert.strictEqual(isSafeToUpdate(), true);
   });
 });

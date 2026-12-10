@@ -58,9 +58,10 @@ ErrorDocument 404 /404.html
   ExpiresByType application/wasm "access plus 1 year"
 </IfModule>
 
-<FilesMatch "^(sw\.js)$">
+<FilesMatch "^(sw\.js|version\.json)$">
   <IfModule mod_headers.c>
     Header set Cache-Control "no-cache, no-store, must-revalidate"
+    Header set Pragma "no-cache"
   </IfModule>
 </FilesMatch>
 

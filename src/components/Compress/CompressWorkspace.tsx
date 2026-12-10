@@ -18,6 +18,7 @@ import {
 import { ToolDefinition, ToolId } from '../../types';
 import { Button } from '../common/Button/Button';
 import { FileUpload } from '../FileUpload/FileUpload';
+import { setWorkspaceBusy } from '../../services/updates/updateCoordinator';
 import { ToolSeoSection } from '../SEO/ToolSeoSection';
 import { formatBytes, downloadBlob } from '../../utils/file';
 import { loadPdfDocument, renderPageToCanvas } from '../../services/pdf/render';
@@ -57,6 +58,11 @@ export const CompressWorkspace: React.FC<CompressWorkspaceProps> = ({
   const [progressText, setProgressText] = useState<string>('');
   const [result, setResult] = useState<CompressionResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setWorkspaceBusy('compress-workspace', Boolean(file || isProcessing || result));
+    return () => setWorkspaceBusy('compress-workspace', false);
+  }, [file, isProcessing, result]);
 
   // Custom Settings
   const [customSettings, setCustomSettings] = useState<CustomCompressionSettings>(() =>
