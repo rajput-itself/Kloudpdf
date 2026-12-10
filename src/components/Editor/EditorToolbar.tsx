@@ -77,8 +77,31 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
   hasContentModifications = false,
 }) => {
   const [openMenu, setOpenMenu] = useState<'shape' | 'insert' | 'markup' | null>(null);
+  const [menuLeftPx, setMenuLeftPx] = useState<number | null>(null);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
   const toolbarRef = useRef<HTMLDivElement | null>(null);
+
+  const toggleAnchoredMenu = (
+    menu: 'shape' | 'insert' | 'markup',
+    triggerEl: HTMLButtonElement
+  ) => {
+    if (openMenu === menu) {
+      setOpenMenu(null);
+      return;
+    }
+    const toolbarEl = toolbarRef.current;
+    if (toolbarEl) {
+      const tbRect = toolbarEl.getBoundingClientRect();
+      const btnRect = triggerEl.getBoundingClientRect();
+      const centerPx = btnRect.left - tbRect.left + btnRect.width / 2;
+      const minCenter = 90;
+      const maxCenter = Math.max(minCenter, tbRect.width - 90);
+      setMenuLeftPx(Math.min(maxCenter, Math.max(minCenter, centerPx)));
+    } else {
+      setMenuLeftPx(null);
+    }
+    setOpenMenu(menu);
+  };
 
   React.useEffect(() => {
     if (!openMenu) return;
@@ -107,7 +130,11 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
   const isInsertActive = INSERT_OPTIONS.some((o) => o.mode === activeMode);
 
   const renderShapeMenu = (extraClass: string) => (
-    <div className={`toolbar-dropdown-menu ${extraClass}`} role="menu">
+    <div
+      className={`toolbar-dropdown-menu ${extraClass}`}
+      style={extraClass.includes('toolbar-dropdown-mobile') && menuLeftPx !== null ? { left: `${menuLeftPx}px` } : undefined}
+      role="menu"
+    >
       {SHAPE_OPTIONS.map((item) => (
         <button
           key={item.mode}
@@ -126,7 +153,11 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
   );
 
   const renderInsertMenu = (extraClass: string) => (
-    <div className={`toolbar-dropdown-menu ${extraClass}`} role="menu">
+    <div
+      className={`toolbar-dropdown-menu ${extraClass}`}
+      style={extraClass.includes('toolbar-dropdown-mobile') && menuLeftPx !== null ? { left: `${menuLeftPx}px` } : undefined}
+      role="menu"
+    >
       {INSERT_OPTIONS.map((item, idx) => {
         const showGroupHeader = idx === 0 || INSERT_OPTIONS[idx - 1]?.group !== item.group;
         return (
@@ -152,7 +183,11 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
   );
 
   const renderMarkupMenu = (extraClass: string) => (
-    <div className={`toolbar-dropdown-menu ${extraClass}`} role="menu">
+    <div
+      className={`toolbar-dropdown-menu ${extraClass}`}
+      style={extraClass.includes('toolbar-dropdown-mobile') && menuLeftPx !== null ? { left: `${menuLeftPx}px` } : undefined}
+      role="menu"
+    >
       <button
         type="button"
         className={`dropdown-item ${activeMode === 'highlight' ? 'active' : ''}`}
@@ -278,7 +313,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
           <button
             type="button"
             className={`toolbar-btn ${isShapeActive ? 'active' : ''}`}
-            onClick={() => setOpenMenu(openMenu === 'shape' ? null : 'shape')}
+            onClick={(e) => toggleAnchoredMenu('shape', e.currentTarget)}
             title="Shapes & Text Markup"
             aria-label="Shapes"
             aria-expanded={openMenu === 'shape'}
@@ -308,7 +343,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
           <button
             type="button"
             className={`toolbar-btn ${isInsertActive ? 'active' : ''}`}
-            onClick={() => setOpenMenu(openMenu === 'insert' ? null : 'insert')}
+            onClick={(e) => toggleAnchoredMenu('insert', e.currentTarget)}
             title="Quick Symbols & Interactive Form Fields"
             aria-label="Symbols and Form Fields"
             aria-expanded={openMenu === 'insert'}
@@ -333,7 +368,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
                 ? 'active'
                 : ''
             }`}
-            onClick={() => setOpenMenu((m) => (m === 'markup' ? null : 'markup'))}
+            onClick={(e) => toggleAnchoredMenu('markup', e.currentTarget)}
             aria-expanded={openMenu === 'markup'}
             aria-haspopup="menu"
             title="Markup tools: Highlight, Whiteout, Draw, Note"

@@ -4,6 +4,7 @@ import App from './App';
 import './styles/global.css';
 import './components/SEO/ToolSeoSection.css';
 import './pages/Corporate/CorporatePage.css';
+import './pages/Corporate/AboutPage.css';
 import { initUpdateCoordinator } from './services/updates/updateCoordinator';
 
 // Initialize silent version checks, Service Worker lifecycle, and multi-tab protection

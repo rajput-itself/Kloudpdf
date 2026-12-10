@@ -251,6 +251,7 @@ export default function App() {
         selectedTool?.id !== 'batch-pdf' && (
         <Header
           onNavigateHome={handleNavigateHome}
+          onNavigatePath={handleNavigatePath}
           onSelectTool={handleSelectTool}
           onOpenAbout={() => setModalType('about')}
           onOpenContact={() => setModalType('contact')}
@@ -421,8 +422,7 @@ export default function App() {
           <a href="https://aaprin.com" target="_blank" rel="noopener noreferrer">
             aaprin.com
           </a>
-          )<br />
-          <strong>GitHub:</strong> github.com/KloudPDF
+          )
         </p>
         <p className="text-secondary" style={{ fontSize: '0.85rem' }}>
           A dedicated public support email is currently being provisioned. Because KloudPDF is entirely client-side, neither KloudPDF nor Aaprin Technologies and Solution LLP ever receives or has access to your uploaded files or documents.

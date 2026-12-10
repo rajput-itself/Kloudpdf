@@ -2132,131 +2132,101 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
       <div
         role="toolbar"
         aria-label="Page navigation and zoom controls"
-        style={{
-          position: 'relative',
-          flexShrink: 0,
-          width: '100%',
-          height: '40px',
-          zIndex: 25,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          padding: '0 12px',
-          gap: '8px',
-          overflowX: 'auto',
-          whiteSpace: 'nowrap',
-          backgroundColor: 'var(--color-bg-card)',
-          borderTop: '1px solid var(--color-border)',
-          fontFamily: "'Inter', system-ui, -apple-system, sans-serif",
-          fontSize: '13px',
-          color: 'var(--color-text-main)',
-        }}
+        className="editor-bottom-bar"
       >
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-        <button
-          type="button"
-          className="topbar-icon-btn"
-          disabled={currentPage <= 1}
-          onClick={() => handleSelectPage(Math.max(1, currentPage - 1))}
-          aria-label="Previous page"
-          title="Previous page"
-        >
-          ‹
-        </button>
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontWeight: 500 }}>
-          <input
-            type="text"
-            inputMode="numeric"
-            value={currentPage}
-            onChange={(e) => {
-              const digits = e.target.value.replace(/\D/g, '');
-              if (!digits) return;
-              const val = Number(digits);
-              if (Number.isFinite(val) && val >= 1 && val <= pageDimensions.length) {
-                handleSelectPage(val);
+        <div className="editor-bottom-group">
+          <button
+            type="button"
+            className="topbar-icon-btn"
+            disabled={currentPage <= 1}
+            onClick={() => handleSelectPage(Math.max(1, currentPage - 1))}
+            aria-label="Previous page"
+            title="Previous page"
+          >
+            ‹
+          </button>
+          <div className="editor-bottom-page-counter">
+            <input
+              type="text"
+              inputMode="numeric"
+              value={currentPage}
+              onChange={(e) => {
+                const digits = e.target.value.replace(/\D/g, '');
+                if (!digits) return;
+                const val = Number(digits);
+                if (Number.isFinite(val) && val >= 1 && val <= pageDimensions.length) {
+                  handleSelectPage(val);
+                }
+              }}
+              aria-label="Current page number"
+              className="editor-bottom-page-input"
+            />
+            <span className="editor-bottom-page-total">/ {Math.max(1, pageDimensions.length)}</span>
+          </div>
+          <button
+            type="button"
+            className="topbar-icon-btn"
+            disabled={currentPage >= pageDimensions.length}
+            onClick={() => handleSelectPage(Math.min(pageDimensions.length, currentPage + 1))}
+            aria-label="Next page"
+            title="Next page"
+          >
+            ›
+          </button>
+        </div>
+        <div className="editor-bottom-group">
+          <button
+            type="button"
+            className="topbar-icon-btn"
+            onClick={() => setZoom((z) => Math.max(0.4, Number((z - 0.15).toFixed(2))))}
+            aria-label="Zoom out"
+            title="Zoom out"
+          >
+            −
+          </button>
+          <button
+            type="button"
+            className="topbar-icon-btn editor-bottom-zoom-btn"
+            onClick={() => setZoom(1.0)}
+            aria-label="Reset zoom to 100%"
+            title="Reset zoom"
+          >
+            {Math.round(zoom * 100)}%
+          </button>
+          <button
+            type="button"
+            className="topbar-icon-btn"
+            onClick={() => setZoom((z) => Math.min(2.5, Number((z + 0.15).toFixed(2))))}
+            aria-label="Zoom in"
+            title="Zoom in"
+          >
+            +
+          </button>
+          <button
+            type="button"
+            className="topbar-icon-btn editor-bottom-fit-btn"
+            onClick={handleFitWidth}
+            aria-label="Fit to width"
+            title="Fit to width"
+          >
+            Fit
+          </button>
+          <div className="topbar-divider editor-bottom-divider" />
+          <button
+            type="button"
+            className="topbar-icon-btn editor-bottom-fullscreen-btn"
+            onClick={() => {
+              if (document.fullscreenElement) {
+                document.exitFullscreen().catch(() => {});
+              } else {
+                document.documentElement.requestFullscreen().catch(() => {});
               }
             }}
-            aria-label="Current page number"
-            style={{
-              width: '24px',
-              height: '24px',
-              textAlign: 'right',
-              fontSize: '13px',
-              fontWeight: 500,
-              color: 'var(--color-text-main)',
-              background: 'transparent',
-              border: 'none',
-              padding: 0,
-              outline: 'none',
-            }}
-          />
-          <span style={{ color: 'var(--color-text-secondary)' }}>/ {Math.max(1, pageDimensions.length)}</span>
-        </div>
-        <button
-          type="button"
-          className="topbar-icon-btn"
-          disabled={currentPage >= pageDimensions.length}
-          onClick={() => handleSelectPage(Math.min(pageDimensions.length, currentPage + 1))}
-          aria-label="Next page"
-          title="Next page"
-        >
-          ›
-        </button>
-        </div>
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-        <button
-          type="button"
-          className="topbar-icon-btn"
-          onClick={() => setZoom((z) => Math.max(0.4, Number((z - 0.15).toFixed(2))))}
-          aria-label="Zoom out"
-          title="Zoom out"
-        >
-          −
-        </button>
-        <button
-          type="button"
-          className="topbar-icon-btn"
-          onClick={() => setZoom(1.0)}
-          aria-label="Reset zoom to 100%"
-          title="Reset zoom"
-          style={{ minWidth: '46px', fontWeight: 500 }}
-        >
-          {Math.round(zoom * 100)}%
-        </button>
-        <button
-          type="button"
-          className="topbar-icon-btn"
-          onClick={() => setZoom((z) => Math.min(2.5, Number((z + 0.15).toFixed(2))))}
-          aria-label="Zoom in"
-          title="Zoom in"
-        >
-          +
-        </button>
-        <button
-          type="button"
-          className="topbar-icon-btn"
-          onClick={handleFitWidth}
-          aria-label="Fit to width"
-          title="Fit to width"
-        >
-          Fit
-        </button>
-        <div className="topbar-divider" />
-        <button
-          type="button"
-          className="topbar-icon-btn"
-          onClick={() => {
-            if (document.fullscreenElement) {
-              document.exitFullscreen().catch(() => {});
-            } else {
-              document.documentElement.requestFullscreen().catch(() => {});
-            }
-          }}
-          aria-label="Toggle fullscreen"
-          title="Toggle fullscreen"
-        >
-          ⛶
-        </button>
+            aria-label="Toggle fullscreen"
+            title="Toggle fullscreen"
+          >
+            ⛶
+          </button>
         </div>
       </div>
     </div>

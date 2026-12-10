@@ -22,32 +22,50 @@ export const CORPORATE_PAGES: Record<CorporateRouteId, CorporatePageConfig> = {
     id: 'about',
     path: '/about/',
     navLabel: 'About KloudPDF',
-    title: 'About KloudPDF — Privacy-First PDF Platform by Aaprin',
+    title: 'About KloudPDF | Privacy-First PDF Tools',
     metaDescription:
-      'Learn about KloudPDF, a browser-only PDF toolkit developed by Aaprin Technologies and Solution LLP for private, local document processing.',
-    h1: 'About KloudPDF',
-    subtitle: 'PDF tools. Made simple — running locally inside your browser.',
+      'Learn about KloudPDF, a privacy-first browser PDF platform by Aaprin Technologies and Solution LLP built for local document processing.',
+    h1: 'Your documents. Your device. Your control.',
+    subtitle:
+      'Making PDF management simple, accessible and private through powerful browser-based document tools.',
     sections: [
       {
-        heading: 'Our Architecture & Mission',
+        heading: 'Who We Are',
         paragraphs: [
-          `${SITE_CONFIG.productName} (${SITE_CONFIG.siteUrl}) is an engineering-focused PDF productivity platform built to make everyday document tasks—merging, splitting, editing, compressing, OCR, redacting, and converting—fast, private, and free from server uploads.`,
-          'Instead of sending sensitive files to remote processing queues, KloudPDF uses Web Workers, HTML5 Canvas, PDF.js, pdf-lib, and client-side WebAssembly engines so documents stay on your physical device.',
+          'KloudPDF is a privacy-first document management platform designed to make everyday PDF tasks simpler. From merging and compressing documents to editing and converting files, KloudPDF brings essential document tools together in one accessible browser-based experience.',
+          'Our approach puts users in control of their documents, prioritising simplicity, privacy and accessibility.',
         ],
       },
       {
-        heading: 'Developer & Parent Company',
+        heading: 'Our Mission',
         paragraphs: [
-          `${SITE_CONFIG.productName} is developed and maintained by ${SITE_CONFIG.parentCompany.name} (${SITE_CONFIG.parentCompany.shortName}, ${SITE_CONFIG.parentCompany.url}) as an independent software product dedicated to privacy-preserving browser utilities.`,
+          'Our mission is to make powerful document tools accessible to everyone without compromising privacy or user control.',
+          'We believe that working with PDF documents should be straightforward, reliable and accessible without unnecessary complexity.',
         ],
       },
       {
-        heading: 'Core Product Principles',
-        bullets: [
-          '100% Client-Side Execution: Document parsing, rendering, conversion, and encryption run inside your browser tab.',
-          'Zero Document Uploads: KloudPDF never transmits document bytes or file names to Aaprin Technologies and Solution LLP or any third-party server.',
-          'No Accounts Required: Core PDF workflows operate without sign-up walls or subscriptions.',
-          'Offline PWA Support: Cached application assets allow many core tools to work offline after initial load.',
+        heading: 'Our Vision',
+        paragraphs: [
+          'To build a trusted, privacy-first document platform that empowers individuals, professionals, students and businesses to manage their documents confidently.',
+        ],
+      },
+      {
+        heading: 'Privacy by Design',
+        paragraphs: [
+          'KloudPDF is designed to process supported documents directly on your device rather than uploading document contents to external processing servers.',
+          'When you visit KloudPDF, your browser loads the website application resources (interface code, styles, and optional on-demand language packs). Your actual PDF files, text edits, and passwords remain locally inside your browser and are never transmitted to processing servers.',
+        ],
+      },
+      {
+        heading: 'Technology and Innovation',
+        paragraphs: [
+          'KloudPDF pairs modern browser standards—including client-side PDF processing, background Web Workers, WebAssembly OCR where supported, local HTML5 Canvas rendering, responsive web layouts, and Progressive Web App caching—to run document workflows directly on your hardware.',
+        ],
+      },
+      {
+        heading: 'A product by AAPRIN',
+        paragraphs: [
+          `KloudPDF is a product developed by ${SITE_CONFIG.parentCompany.name}, with a focus on creating practical, accessible and user-centric digital solutions. Official company website: ${SITE_CONFIG.parentCompany.url}/`,
         ],
       },
     ],
@@ -137,7 +155,6 @@ export const CORPORATE_PAGES: Record<CorporateRouteId, CorporatePageConfig> = {
         bullets: [
           `Product Website: ${SITE_CONFIG.siteUrl}`,
           `Parent Company: ${SITE_CONFIG.parentCompany.name} (${SITE_CONFIG.parentCompany.url})`,
-          `Source / Issue Tracker Reference: github.com/KloudPDF`,
         ],
       },
       {

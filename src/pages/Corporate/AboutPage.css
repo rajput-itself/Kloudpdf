@@ -1,0 +1,576 @@
+/* Professional Minimalist About KloudPDF Page */
+
+.about-page {
+  padding: 20px 0 56px;
+  background-color: var(--color-bg);
+  color: var(--color-text-main);
+}
+
+@media (min-width: 768px) {
+  .about-page {
+    padding: 28px 0 72px;
+  }
+}
+
+.about-container {
+  max-width: 1200px;
+  display: flex;
+  flex-direction: column;
+  gap: 36px;
+}
+
+@media (min-width: 768px) {
+  .about-container {
+    gap: 52px;
+  }
+}
+
+/* Breadcrumb */
+.about-breadcrumb {
+  display: flex;
+  align-items: center;
+}
+
+.about-back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--color-text-secondary);
+  min-height: 36px;
+  padding: 4px 2px;
+  border-radius: var(--radius-md);
+  transition: color var(--transition-fast);
+}
+
+.about-back-link:hover {
+  color: var(--color-primary);
+}
+
+/* Hero */
+.about-hero {
+  max-width: 760px;
+  margin: 0 auto;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 4px 0 8px;
+}
+
+.about-hero-logo-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 200px;
+  aspect-ratio: 1024 / 341;
+  margin-bottom: 10px;
+}
+
+.about-hero-logo {
+  width: 200px;
+  height: auto;
+  aspect-ratio: 1024 / 341;
+  object-fit: contain;
+  max-width: 100%;
+}
+
+@media (min-width: 768px) {
+  .about-hero-logo-wrap,
+  .about-hero-logo {
+    width: 260px;
+  }
+}
+
+.about-hero-title {
+  margin: 0;
+  font-size: 1.875rem;
+  line-height: 1.15;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  color: var(--color-text-main);
+  overflow-wrap: break-word;
+}
+
+@media (min-width: 560px) {
+  .about-hero-title {
+    font-size: 2.375rem;
+  }
+}
+
+@media (min-width: 768px) {
+  .about-hero-title {
+    font-size: 2.85rem;
+  }
+}
+
+.about-hero-desc {
+  margin: 0;
+  font-size: 15.5px;
+  line-height: 1.6;
+  color: var(--color-text-secondary);
+  max-width: 58ch;
+}
+
+@media (min-width: 768px) {
+  .about-hero-desc {
+    font-size: 17px;
+  }
+}
+
+/* Sections */
+.about-section {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.about-section-header {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 68ch;
+}
+
+.about-section-heading {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--color-text-main);
+}
+
+@media (min-width: 768px) {
+  .about-section-heading {
+    font-size: 1.45rem;
+  }
+}
+
+.about-section-sub {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: var(--color-text-secondary);
+}
+
+/* Who We Are Prose Card */
+.about-prose-card {
+  background-color: var(--color-bg-card);
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  padding: 24px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+@media (min-width: 768px) {
+  .about-prose-card {
+    padding: 36px 40px;
+  }
+}
+
+.about-lead-copy {
+  margin: 0;
+  font-size: 15.5px;
+  line-height: 1.65;
+  color: var(--color-text-main);
+  max-width: 76ch;
+}
+
+@media (min-width: 768px) {
+  .about-lead-copy {
+    font-size: 16.5px;
+  }
+}
+
+.about-body-copy {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.65;
+  color: var(--color-text-secondary);
+  max-width: 74ch;
+}
+
+/* Mission & Vision Grid */
+.about-two-col {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+}
+
+@media (min-width: 768px) {
+  .about-two-col {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+  }
+}
+
+.about-surface-card {
+  background-color: var(--color-bg-card);
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  padding: 22px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+@media (min-width: 768px) {
+  .about-surface-card {
+    padding: 28px 30px;
+  }
+}
+
+.about-card-kicker {
+  font-size: 11.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-primary);
+}
+
+.about-card-title {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--color-text-main);
+}
+
+/* 3-Column Responsive Feature & Technology Grids */
+.about-feature-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 14px;
+}
+
+@media (min-width: 560px) {
+  .about-feature-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 900px) {
+  .about-feature-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+  }
+}
+
+.about-feature-card {
+  background-color: var(--color-bg-card);
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  overflow-wrap: break-word;
+  transition: border-color var(--transition-fast);
+}
+
+.about-feature-card:hover {
+  border-color: var(--color-border-hover);
+}
+
+.about-icon-badge {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background-color: var(--color-bg-subtle);
+  border: 1px solid var(--color-border);
+  color: var(--color-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 4px;
+}
+
+.about-feature-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--color-text-main);
+}
+
+.about-feature-copy {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--color-text-secondary);
+}
+
+/* Privacy by Design Card */
+.about-privacy-card {
+  background-color: var(--color-bg-card);
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  padding: 24px 20px;
+}
+
+@media (min-width: 768px) {
+  .about-privacy-card {
+    padding: 36px 40px;
+  }
+}
+
+.about-privacy-main {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.about-privacy-badge-row {
+  display: flex;
+}
+
+.about-privacy-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-success);
+  background-color: var(--color-success-bg);
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+
+.about-distinction-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+  margin-top: 6px;
+}
+
+@media (min-width: 768px) {
+  .about-distinction-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+}
+
+.about-distinction-item {
+  background-color: var(--color-bg);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 12px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.about-distinction-heading {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text-main);
+}
+
+.about-privacy-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 24px;
+  margin-top: 4px;
+}
+
+.about-text-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-primary);
+  transition: color var(--transition-fast);
+}
+
+.about-text-link:hover {
+  color: var(--color-primary-hover);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.about-text-link-muted {
+  color: var(--color-text-secondary);
+  font-weight: 500;
+}
+
+.about-text-link-muted:hover {
+  color: var(--color-text-main);
+}
+
+/* Parent Company Section */
+.about-company-card {
+  background-color: var(--color-bg-card);
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  padding: 24px 20px;
+}
+
+@media (min-width: 768px) {
+  .about-company-card {
+    padding: 34px 40px;
+  }
+}
+
+.about-company-content {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.about-company-brand-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.about-company-logo {
+  height: 36px;
+  width: auto;
+  object-fit: contain;
+}
+
+.about-company-by-pill {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  background-color: var(--color-bg-subtle);
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  padding: 3px 10px;
+}
+
+.about-external-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--color-primary);
+  margin-top: 4px;
+}
+
+.about-external-link:hover {
+  color: var(--color-primary-hover);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Commitment Grid */
+.about-commitment-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+
+@media (min-width: 560px) {
+  .about-commitment-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 900px) {
+  .about-commitment-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.about-commitment-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 18px;
+  background-color: var(--color-bg-card);
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  min-width: 0;
+}
+
+.about-commitment-check {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background-color: var(--color-primary-light);
+  color: var(--color-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.about-commitment-text {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--color-text-main);
+  line-height: 1.4;
+}
+
+/* CTA Section */
+.about-cta-card {
+  background-color: var(--color-bg-card);
+  border: 1px solid var(--color-border);
+  border-radius: 18px;
+  padding: 32px 20px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+@media (min-width: 768px) {
+  .about-cta-card {
+    padding: 44px 36px;
+  }
+}
+
+.about-cta-title {
+  margin: 0;
+  font-size: 1.375rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--color-text-main);
+}
+
+@media (min-width: 768px) {
+  .about-cta-title {
+    font-size: 1.75rem;
+  }
+}
+
+.about-cta-desc {
+  margin: 0;
+  font-size: 15px;
+  color: var(--color-text-secondary);
+  max-width: 52ch;
+}
+
+.about-cta-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 8px;
+  width: 100%;
+}
+
+@media (max-width: 420px) {
+  .about-cta-primary,
+  .about-cta-secondary {
+    width: 100%;
+    justify-content: center;
+  }
+}

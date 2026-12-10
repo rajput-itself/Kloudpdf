@@ -1,13 +1,23 @@
 .tool-seo-section {
   border-top: 1px solid var(--color-border-subtle);
   background-color: var(--color-bg);
-  padding: var(--space-8) 0 var(--space-10);
+  padding: var(--space-6) 0 var(--space-8);
 }
 
 .tool-seo-article {
   display: flex;
   flex-direction: column;
-  gap: var(--space-8);
+  gap: var(--space-6);
+}
+
+@media (min-width: 768px) {
+  .tool-seo-section {
+    padding: var(--space-8) 0 var(--space-10);
+  }
+
+  .tool-seo-article {
+    gap: var(--space-8);
+  }
 }
 
 .tool-seo-heading {
@@ -42,10 +52,18 @@
   background-color: var(--color-bg-card);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
-  padding: var(--space-5);
+  padding: var(--space-4);
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+@media (min-width: 640px) {
+  .tool-seo-card {
+    padding: var(--space-5);
+  }
 }
 
 .tool-seo-subheading {
@@ -91,7 +109,15 @@
   background-color: var(--color-bg-card);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
-  padding: var(--space-4) var(--space-5);
+  padding: var(--space-4);
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+@media (min-width: 640px) {
+  .tool-seo-faq-item {
+    padding: var(--space-4) var(--space-5);
+  }
 }
 
 .tool-seo-faq-q {
@@ -133,6 +159,8 @@
   background-color: var(--color-bg-card);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
+  min-width: 0;
+  overflow-wrap: break-word;
   transition: border-color var(--transition-fast), background-color var(--transition-fast);
 }
 

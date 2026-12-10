@@ -5,6 +5,7 @@ import './Header.css';
 
 interface HeaderProps {
   onNavigateHome: () => void;
+  onNavigatePath?: (path: string) => void;
   onSelectTool?: (toolId: ToolId) => void;
   onOpenAbout?: () => void;
   onOpenContact?: () => void;
@@ -15,6 +16,7 @@ interface HeaderProps {
 
 export const Header: React.FC<HeaderProps> = ({
   onNavigateHome,
+  onNavigatePath,
   onOpenAbout,
   onOpenContact,
   onOpenFaq,
@@ -43,17 +45,23 @@ export const Header: React.FC<HeaderProps> = ({
   };
 
   const handleAboutClick = (e: React.MouseEvent) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
     e.preventDefault();
     setMobileMenuOpen(false);
-    if (onOpenAbout) {
+    if (onNavigatePath) {
+      onNavigatePath('/about/');
+    } else if (onOpenAbout) {
       onOpenAbout();
     }
   };
 
   const handleContactClick = (e: React.MouseEvent) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
     e.preventDefault();
     setMobileMenuOpen(false);
-    if (onOpenContact) {
+    if (onNavigatePath) {
+      onNavigatePath('/contact/');
+    } else if (onOpenContact) {
       onOpenContact();
     }
   };
@@ -91,13 +99,13 @@ export const Header: React.FC<HeaderProps> = ({
             <a href="/#tools-section" onClick={handleToolsClick} className="header-link">
               Tools
             </a>
-            <button
-              type="button"
+            <a
+              href="/about/"
               onClick={handleAboutClick}
               className="header-link"
             >
               About
-            </button>
+            </a>
             {onOpenFaq && (
               <button
                 type="button"
@@ -107,13 +115,13 @@ export const Header: React.FC<HeaderProps> = ({
                 FAQ
               </button>
             )}
-            <button
-              type="button"
+            <a
+              href="/contact/"
               onClick={handleContactClick}
               className="header-link"
             >
               Contact
-            </button>
+            </a>
           </nav>
 
           <div className="header-actions">
@@ -150,13 +158,13 @@ export const Header: React.FC<HeaderProps> = ({
             <a href="/#tools-section" onClick={handleToolsClick} className="header-mobile-link">
               All PDF Tools
             </a>
-            <button
-              type="button"
+            <a
+              href="/about/"
               onClick={handleAboutClick}
-              className="header-mobile-link header-mobile-btn"
+              className="header-mobile-link"
             >
               About
-            </button>
+            </a>
             {onOpenFaq && (
               <button
                 type="button"
@@ -169,13 +177,13 @@ export const Header: React.FC<HeaderProps> = ({
                 FAQ
               </button>
             )}
-            <button
-              type="button"
+            <a
+              href="/contact/"
               onClick={handleContactClick}
-              className="header-mobile-link header-mobile-btn"
+              className="header-mobile-link"
             >
               Contact
-            </button>
+            </a>
             {onToggleTheme && (
               <button
                 type="button"

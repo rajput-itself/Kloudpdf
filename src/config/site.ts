@@ -2,7 +2,6 @@ export const SITE_CONFIG = {
   productName: 'KloudPDF',
   productTagline: 'PDF tools. Made simple.',
   siteUrl: 'https://kloudpdf.com',
-  githubUrl: 'https://github.com/KloudPDF',
   parentCompany: {
     name: 'Aaprin Technologies and Solution LLP',
     shortName: 'Aaprin',

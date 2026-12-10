@@ -211,6 +211,53 @@ ${renderShellFooter(year)}
 }
 
 function renderCorporateMarkup(data, page, year) {
+  if (page.id === 'about') {
+    const sectionsHtml = page.sections
+      .map(
+        (sec) => `<section class="about-section">
+  <div class="about-prose-card">
+    <h2 class="about-section-heading">${escapeHtml(sec.heading)}</h2>
+    ${(sec.paragraphs || []).map((p) => `<p class="about-body-copy">${escapeHtml(p)}</p>`).join('\n    ')}
+  </div>
+</section>`
+      )
+      .join('\n');
+
+    return `<div class="app-layout">
+${renderShellHeader()}
+<main id="main-content" class="main-content">
+  <div class="about-page">
+    <div class="container about-container">
+      <nav aria-label="Breadcrumb" class="about-breadcrumb">
+        <a href="/" class="about-back-link">&larr; Back to All PDF Tools</a>
+      </nav>
+      <header class="about-hero">
+        <div class="about-hero-logo-wrap">
+          <img src="/kloudpdf-logo.png" alt="KloudPDF — Complete PDF Solutions" class="about-hero-logo brand-logo-light" width="260" height="87" decoding="async" />
+          <img src="/kloudpdf-logo-dark.png" alt="KloudPDF — Complete PDF Solutions" class="about-hero-logo brand-logo-dark" width="260" height="87" decoding="async" />
+        </div>
+        <h1 class="about-hero-title">${escapeHtml(page.h1)}</h1>
+        <p class="about-hero-desc">${escapeHtml(page.subtitle)}</p>
+      </header>
+      ${sectionsHtml}
+      <section class="about-cta-section">
+        <div class="about-cta-card">
+          <h2 class="about-cta-title">Your next document starts here.</h2>
+          <p class="about-cta-desc">Explore KloudPDF and discover a simpler way to work with your documents.</p>
+          <div class="about-cta-actions">
+            <a href="/" class="btn btn-primary btn-md about-cta-primary">Explore PDF Tools</a>
+            <a href="/contact/" class="btn btn-outline btn-md about-cta-secondary">Contact Us</a>
+            <a href="/privacy/" class="btn btn-outline btn-md about-cta-secondary">Privacy Policy</a>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</main>
+${renderShellFooter(year)}
+</div>`;
+  }
+
   const sectionsHtml = page.sections
     .map((sec) => {
       const paras = (sec.paragraphs || [])

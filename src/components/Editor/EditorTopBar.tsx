@@ -118,20 +118,7 @@ export const EditorTopBar: React.FC<EditorTopBarProps> = ({
           <FileText size={17} className="doc-icon text-primary topbar-hide-xs" />
           <span className="doc-title">{documentName || 'Document.pdf'}</span>
           {hasEdits && (
-            <span
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                whiteSpace: 'nowrap',
-                flexShrink: 0,
-                fontSize: '12px',
-                color: '#64748B',
-                marginLeft: '6px',
-                fontWeight: 500,
-              }}
-            >
-              • Modified
-            </span>
+            <span className="doc-modified-status">• Modified</span>
           )}
         </div>
       </div>
