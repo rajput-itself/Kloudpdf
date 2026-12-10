@@ -130,7 +130,7 @@ export const SkeletonGrid: React.FC<{
   columns?: number;
   animated?: boolean;
 }> = ({ count = 6, animated = true }) => (
-  <div className="kp-skeleton-grid" aria-busy="true" aria-label="Loading items">
+  <div className="kp-skeleton-grid" role="status" aria-busy="true" aria-label="Loading items">
     {Array.from({ length: count }).map((_, idx) => (
       <SkeletonCard key={idx} animated={animated} />
     ))}
@@ -142,7 +142,7 @@ export const SkeletonTable: React.FC<{
   cols?: number;
   animated?: boolean;
 }> = ({ rows = 5, cols = 4, animated = true }) => (
-  <div className="kp-skeleton-table" aria-busy="true" aria-label="Loading table preview">
+  <div className="kp-skeleton-table" role="status" aria-busy="true" aria-label="Loading table preview">
     {Array.from({ length: rows }).map((_, rIdx) => (
       <div
         key={rIdx}
@@ -165,7 +165,7 @@ export const SkeletonTable: React.FC<{
 );
 
 export const SkeletonUpload: React.FC<{ animated?: boolean }> = ({ animated = true }) => (
-  <div className="kp-skeleton-upload" aria-busy="true" aria-label="Loading upload zone">
+  <div className="kp-skeleton-upload" role="status" aria-busy="true" aria-label="Loading upload zone">
     <SkeletonIcon size={44} rounded animated={animated} />
     <Skeleton width={220} height={18} animated={animated} />
     <Skeleton width={150} height={13} animated={animated} />
