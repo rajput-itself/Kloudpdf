@@ -1,18 +1,6 @@
 .home-page {
   display: flex;
   flex-direction: column;
-  animation: homeFadeEnter 180ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-@keyframes homeFadeEnter {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
 }
 
 /* Calm Centered Hero */

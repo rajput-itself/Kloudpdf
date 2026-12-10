@@ -172,7 +172,7 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({
   const s = initialSnapshotRef.current;
 
   const [processingState, setProcessingState] = useState<ProcessingState>('idle');
-  const [isRestoringFiles, setIsRestoringFiles] = useState<boolean>(true);
+  const [isRestoringFiles, setIsRestoringFiles] = useState<boolean>(() => s !== null);
   const [files, setFiles] = useState<File[]>([]);
   const [pdfDoc, setPdfDoc] = useState<pdfjsLib.PDFDocumentProxy | null>(null);
   const [pageCount, setPageCount] = useState<number>(0);
