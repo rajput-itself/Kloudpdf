@@ -261,8 +261,11 @@ export function initUpdateCoordinator(): void {
   if (!import.meta.env?.PROD) return;
 
   if ('serviceWorker' in navigator) {
+    const hadController = Boolean(navigator.serviceWorker.controller);
     let refreshing = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
+      // Never reload on initial first-visit Service Worker claim
+      if (!hadController) return;
       if (refreshing) return;
       if (!isSafeToUpdate()) return;
       refreshing = true;
