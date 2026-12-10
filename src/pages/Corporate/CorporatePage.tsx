@@ -2,6 +2,7 @@ import React from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { CORPORATE_PAGES } from '../../config/corporatePages';
 import { CORPORATE_ROUTE_IDS, CorporateRouteId, SITE_CONFIG } from '../../config/site';
+import { AboutPage } from './AboutPage';
 import './CorporatePage.css';
 
 interface CorporatePageProps {
@@ -15,6 +16,15 @@ export const CorporatePage: React.FC<CorporatePageProps> = ({
   onNavigateHome,
   onNavigatePath,
 }) => {
+  if (pageId === 'about') {
+    return (
+      <AboutPage
+        onNavigateHome={onNavigateHome}
+        onNavigatePath={onNavigatePath}
+      />
+    );
+  }
+
   const page = CORPORATE_PAGES[pageId];
 
   return (

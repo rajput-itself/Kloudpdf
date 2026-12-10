@@ -295,4 +295,18 @@
   .diff-img-wrapper img {
     max-height: 240px;
   }
+
+  .diff-view-switcher {
+    flex-wrap: wrap;
+    padding: 8px 12px;
+  }
+
+  .diff-detail-item {
+    flex-wrap: wrap;
+  }
+
+  .diff-text-old,
+  .diff-text-new {
+    max-width: 100%;
+  }
 }

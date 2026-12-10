@@ -170,7 +170,8 @@ export function buildCorporateJsonLd(corporateId: CorporateRouteId): Record<stri
       {
         '@type': pageType,
         '@id': `${pageUrl}#webpage`,
-        name: page.h1,
+        name: page.title,
+        headline: page.h1,
         description: page.metaDescription,
         url: pageUrl,
         isPartOf: {
@@ -182,6 +183,13 @@ export function buildCorporateJsonLd(corporateId: CorporateRouteId): Record<stri
         publisher: {
           '@id': ORG_ID,
         },
+        ...(corporateId === 'about'
+          ? {
+              mainEntity: {
+                '@id': `${SITE_CONFIG.siteUrl}/#webapp`,
+              },
+            }
+          : {}),
       },
       {
         '@type': 'BreadcrumbList',

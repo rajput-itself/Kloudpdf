@@ -167,9 +167,9 @@ export const SkeletonTable: React.FC<{
 export const SkeletonUpload: React.FC<{ animated?: boolean }> = ({ animated = true }) => (
   <div className="kp-skeleton-upload" role="status" aria-busy="true" aria-label="Loading upload zone">
     <SkeletonIcon size={44} rounded animated={animated} />
-    <Skeleton width={220} height={18} animated={animated} />
-    <Skeleton width={150} height={13} animated={animated} />
-    <SkeletonButton width={140} height={38} animated={animated} />
+    <Skeleton width="75%" height={18} animated={animated} style={{ maxWidth: 220 }} />
+    <Skeleton width="55%" height={13} animated={animated} style={{ maxWidth: 150 }} />
+    <SkeletonButton width="min(160px, 100%)" height={42} animated={animated} />
   </div>
 );
 
@@ -258,7 +258,14 @@ export const SkeletonPage: React.FC<{ animated?: boolean; label?: string }> = ({
 }) => (
   <div className="kp-skeleton-tool-page" role="status" aria-busy="true" aria-label={label}>
     <Skeleton width={110} height={14} animated={animated} />
-    <SkeletonTitle width="45%" height={32} animated={animated} />
+    <div
+      className="kp-skeleton-stack"
+      style={{ alignItems: 'center', gap: 16, margin: '8px auto 0', width: '100%', maxWidth: 760 }}
+    >
+      <Skeleton width="min(240px, 65%)" height={72} borderRadius={10} animated={animated} />
+      <SkeletonTitle width="72%" height={36} animated={animated} />
+      <Skeleton width="62%" height={16} borderRadius={4} animated={animated} />
+    </div>
     <SkeletonText lines={4} lineHeight={15} animated={animated} />
     <SkeletonGrid count={3} animated={animated} />
   </div>
