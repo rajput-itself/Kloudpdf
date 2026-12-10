@@ -2,9 +2,10 @@
  * KloudPDF Service Worker — Versioned Offline Application Shell
  *
  * Strict Privacy & Safety Guarantees:
- * - Caches only static application assets (HTML shell, bundled JS/CSS, icons, PDF.js worker).
- * - NEVER caches user PDF files, blob: URLs, data: URLs, or POST/mutation requests.
+ * - Caches only static application assets (HTML shell, hashed JS/CSS, icons, PDF.js worker).
+ * - NEVER caches version.json, user PDF files, blob: URLs, data: URLs, or POST requests.
  * - Cleans outdated version caches cleanly on activation.
+ * - Uses controlled SKIP_WAITING coordinated with client workspaces.
  */
 
 const CACHE_VERSION = 'kloudpdf-shell-v6';
@@ -29,13 +30,16 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(
-        keys
-          .filter((key) => key.startsWith('kloudpdf-shell-') && key !== CACHE_VERSION)
-          .map((oldKey) => caches.delete(oldKey))
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter((key) => key.startsWith('kloudpdf-shell-') && key !== CACHE_VERSION)
+            .map((oldKey) => caches.delete(oldKey))
+        )
       )
-    ).then(() => self.clients.claim())
+      .then(() => self.clients.claim())
   );
 });
 
@@ -55,10 +59,20 @@ self.addEventListener('fetch', (event) => {
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
   if (url.origin !== self.location.origin) return;
 
-  // Navigation requests: Network-first with per-route cache & offline app shell fallback
+  // Never cache /version.json or /sw.js — always fetch fresh from network
+  if (url.pathname === '/version.json' || url.pathname === '/sw.js') {
+    event.respondWith(
+      fetch(req, { cache: 'no-store' }).catch(
+        () => new Response(JSON.stringify({ offline: true }), { status: 503, headers: { 'Content-Type': 'application/json' } })
+      )
+    );
+    return;
+  }
+
+  // Navigation requests (HTML): Revalidate with network-first & offline app shell fallback
   if (req.mode === 'navigate') {
     event.respondWith(
-      fetch(req)
+      fetch(req, { cache: 'no-cache' })
         .then((response) => {
           if (response && response.ok && response.status === 200) {
             const clone = response.clone();
@@ -71,7 +85,24 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Static bundled assets (JS/CSS/SVG/workers): Cache-first with background refresh
+  // Immutable hashed Vite bundles (/assets/*): Cache-first for instant load
+  if (url.pathname.startsWith('/assets/')) {
+    event.respondWith(
+      caches.match(req).then((cached) => {
+        if (cached) return cached;
+        return fetch(req).then((res) => {
+          if (res && res.ok && res.type === 'basic') {
+            const copy = res.clone();
+            caches.open(CACHE_VERSION).then((cache) => cache.put(req, copy));
+          }
+          return res;
+        });
+      })
+    );
+    return;
+  }
+
+  // Other same-origin static assets (logos, manifest, pdf.worker): Stale-while-revalidate
   event.respondWith(
     caches.match(req).then((cached) => {
       const networkFetch = fetch(req)

@@ -16,6 +16,7 @@ import {
   NavigationTrigger,
   runWithViewTransition,
 } from './components/common/PageTransition/PageTransition';
+import { notifySafeNavigation } from './services/updates/updateCoordinator';
 import { resolveAppRoute, ResolvedRoute } from './utils/routing';
 import {
   loadRouteScroll,
@@ -85,8 +86,6 @@ export default function App() {
       return 'light';
     }
   });
-  const [swUpdateReg, setSwUpdateReg] = useState<ServiceWorkerRegistration | null>(null);
-
   const [editorInitialFile, setEditorInitialFile] = useState<File | null>(null);
   const [modalType, setModalType] = useState<'about' | 'contact' | 'privacy' | 'terms' | 'faq' | null>(() =>
     loadSessionState('active_modal', null)
@@ -154,16 +153,6 @@ export default function App() {
     return () => window.cancelAnimationFrame(raf);
   }, [theme]);
 
-  // Listen for Service Worker update notifications
-  useEffect(() => {
-    const onSwUpdate = (e: Event) => {
-      const ce = e as CustomEvent<ServiceWorkerRegistration>;
-      setSwUpdateReg(ce.detail);
-    };
-    window.addEventListener('kloudpdf-sw-update', onSwUpdate);
-    return () => window.removeEventListener('kloudpdf-sw-update', onSwUpdate);
-  }, []);
-
   // Normalize legacy hash URLs / trailing slashes & synchronize browser history navigation
   useEffect(() => {
     const normalizeInitial = () => {
@@ -218,6 +207,7 @@ export default function App() {
       setRoute({ kind: 'tool', toolId, canonicalPath: `/${toolId}/` });
     });
     window.scrollTo({ top: 0, behavior: 'auto' });
+    notifySafeNavigation();
   };
 
   const handleNavigateHome = () => {
@@ -231,6 +221,7 @@ export default function App() {
       setRoute({ kind: 'home', canonicalPath: '/' });
     });
     window.scrollTo({ top: 0, behavior: 'auto' });
+    notifySafeNavigation();
   };
 
   const handleNavigatePath = (targetPath: string) => {
@@ -244,6 +235,7 @@ export default function App() {
       setRoute(resolved);
     });
     window.scrollTo({ top: 0, behavior: 'auto' });
+    notifySafeNavigation();
   };
 
   return (
@@ -251,41 +243,6 @@ export default function App() {
       <a href="#main-content" className="skip-to-content-link">
         Skip to main content
       </a>
-
-      {swUpdateReg && (
-        <div
-          role="status"
-          aria-live="polite"
-          style={{
-            backgroundColor: 'var(--color-primary)',
-            color: '#ffffff',
-            padding: '0.5rem 1rem',
-            fontSize: '0.85rem',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '0.75rem',
-          }}
-        >
-          <span>A new version of KloudPDF is ready.</span>
-          <button
-            type="button"
-            onClick={() => {
-              swUpdateReg.waiting?.postMessage({ type: 'SKIP_WAITING' });
-              window.location.reload();
-            }}
-            style={{
-              backgroundColor: '#ffffff',
-              color: 'var(--color-primary)',
-              padding: '0.2rem 0.65rem',
-              borderRadius: '4px',
-              fontWeight: 600,
-            }}
-          >
-            Update Now
-          </button>
-        </div>
-      )}
 
       {selectedTool?.id !== 'edit-pdf' &&
         selectedTool?.id !== 'ocr-pdf' &&

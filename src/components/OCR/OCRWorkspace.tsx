@@ -16,6 +16,7 @@ import {
 import { ToolDefinition, ToolId } from '../../types';
 import { Button } from '../common/Button/Button';
 import { FileUpload } from '../FileUpload/FileUpload';
+import { setWorkspaceBusy } from '../../services/updates/updateCoordinator';
 import { ToolSeoSection } from '../SEO/ToolSeoSection';
 import {
   runOcrOnImageOrPdf,
@@ -62,6 +63,11 @@ export const OCRWorkspace: React.FC<OCRWorkspaceProps> = ({
   const [pageCount, setPageCount] = useState<number>(1);
   const [pageThumbnails, setPageThumbnails] = useState<Record<number, string>>({});
   const [isPdf, setIsPdf] = useState<boolean>(true);
+
+  useEffect(() => {
+    setWorkspaceBusy('ocr-workspace', Boolean(file));
+    return () => setWorkspaceBusy('ocr-workspace', false);
+  }, [file]);
 
   // Configuration options
   const [language, setLanguage] = useState<OcrLanguage>(() =>

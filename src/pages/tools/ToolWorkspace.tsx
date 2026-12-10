@@ -30,6 +30,7 @@ import type * as XLSX from 'xlsx';
 import { ToolDefinition, ToolId, ProcessingState, ProcessedResult, PDFPageInfo } from '../../types';
 import { FileUpload } from '../../components/FileUpload/FileUpload';
 import { SkeletonUpload, SkeletonTable } from '../../components/common/Skeleton/Skeleton';
+import { setWorkspaceBusy } from '../../services/updates/updateCoordinator';
 import { PDFPageThumbnail } from '../../components/PDFPreview/PDFPageThumbnail';
 import { ToolSeoSection } from '../../components/SEO/ToolSeoSection';
 import { TOOL_SEO } from '../../config/seo';
@@ -420,6 +421,15 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({
       void saveWorkspaceFiles(workspaceFilesKey, files);
     }
   }, [files, workspaceFilesKey]);
+
+  // Protect open tool workspaces, processing, and completed downloads from auto-updates
+  useEffect(() => {
+    setWorkspaceBusy(
+      'tool-workspace',
+      files.length > 0 || processingState === 'processing' || Boolean(result)
+    );
+    return () => setWorkspaceBusy('tool-workspace', false);
+  }, [files.length, processingState, result]);
 
   // Persist non-sensitive tool configuration & edits to sessionStorage
   useEffect(() => {

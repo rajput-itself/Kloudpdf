@@ -13,6 +13,7 @@ import {
 import { ToolDefinition, ToolId } from '../../types';
 import { Button } from '../common/Button/Button';
 import { FileUpload } from '../FileUpload/FileUpload';
+import { setWorkspaceBusy } from '../../services/updates/updateCoordinator';
 import { ToolSeoSection } from '../SEO/ToolSeoSection';
 import { loadPdfDocument, renderPageToCanvas } from '../../services/pdf/render';
 import {
@@ -55,6 +56,11 @@ export const RedactWorkspace: React.FC<RedactWorkspaceProps> = ({
   const [redactions, setRedactions] = useState<RedactionArea[]>(() =>
     loadSessionState<RedactionArea[]>('redact_redactions', [])
   );
+
+  useEffect(() => {
+    setWorkspaceBusy('redact-workspace', Boolean(file || pdfDoc || redactions.length > 0));
+    return () => setWorkspaceBusy('redact-workspace', false);
+  }, [file, pdfDoc, redactions.length]);
 
   // Drawing state
   const [isDrawing, setIsDrawing] = useState<boolean>(false);

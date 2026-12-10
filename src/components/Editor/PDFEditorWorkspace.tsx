@@ -52,6 +52,7 @@ import {
 } from '../../utils/historyStack';
 import { AlertCircle, ScanText } from 'lucide-react';
 import { SkeletonPDFPreview } from '../common/Skeleton/Skeleton';
+import { setWorkspaceBusy } from '../../services/updates/updateCoordinator';
 import './PDFEditorWorkspace.css';
 
 interface PDFEditorWorkspaceProps {
@@ -177,6 +178,16 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
   useEffect(() => {
     saveSessionState('editor_contentEdits', contentEdits);
   }, [contentEdits]);
+
+  // Protect active editing/export sessions from silent auto-reload
+  useEffect(() => {
+    const busy =
+      Boolean(file || pdfDoc || isExporting || objects.length > 0) ||
+      Object.keys(contentEdits.modifiedTexts).length > 0 ||
+      Object.keys(contentEdits.modifiedImages).length > 0;
+    setWorkspaceBusy('editor', busy);
+    return () => setWorkspaceBusy('editor', false);
+  }, [file, pdfDoc, isExporting, objects.length, contentEdits]);
 
   // Load and parse PDF document from in-memory byte buffer
   const loadDocumentFromBytes = useCallback(

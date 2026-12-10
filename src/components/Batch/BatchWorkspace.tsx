@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { setWorkspaceBusy } from '../../services/updates/updateCoordinator';
 import {
   ArrowLeft,
   Download,
@@ -93,6 +94,11 @@ export const BatchWorkspace: React.FC<BatchWorkspaceProps> = ({
   const [newPresetDesc, setNewPresetDesc] = useState<string>('');
 
   const [isZipping, setIsZipping] = useState<boolean>(false);
+
+  useEffect(() => {
+    setWorkspaceBusy('batch-workspace', items.length > 0 || isProcessing || isZipping);
+    return () => setWorkspaceBusy('batch-workspace', false);
+  }, [items.length, isProcessing, isZipping]);
   const [isDraggingOver, setIsDraggingOver] = useState<boolean>(false);
 
   const abortControllerRef = useRef<AbortController | null>(null);
