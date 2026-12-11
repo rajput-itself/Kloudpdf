@@ -6,6 +6,7 @@ import JSZip from 'jszip';
 import {
   compressPdfDocument,
 } from '../services/pdf/compress';
+import { addWatermarkToPdf } from '../services/pdf/watermark';
 import {
   executeBatchQueue,
   createBatchZip,
@@ -360,5 +361,58 @@ describe('9. Reusable Presets Management', () => {
 
     const deleted = deleteBatchPreset('test-preset-unit-1');
     assert.strictEqual(deleted, true);
+  });
+
+  test('Watermark engine applies centered, top, bottom, rotated, and Unicode-safe text cleanly', async () => {
+    const doc = await PDFDocument.create();
+    doc.addPage([595, 842]);
+    const pdfBytes = await doc.save();
+    const file = new File([new Uint8Array(pdfBytes)], 'cert.pdf', { type: 'application/pdf' });
+
+    const centerBlob = await addWatermarkToPdf(file, {
+      text: 'Aaditya',
+      color: 'blue',
+      opacity: 0.25,
+      fontSize: 48,
+      position: 'center',
+      rotation: 45,
+    });
+    assert.ok(centerBlob.size > 0);
+    const loadedCenter = await PDFDocument.load(await centerBlob.arrayBuffer());
+    assert.strictEqual(loadedCenter.getPageCount(), 1);
+
+    const topBlob = await addWatermarkToPdf(file, {
+      text: 'VERIFIED_TOP_HEADER_LONG_WATERMARK_TEXT_AUTO_SCALED',
+      color: 'red',
+      opacity: 0.45,
+      fontSize: 64,
+      position: 'top',
+      rotation: 0,
+    });
+    assert.ok(topBlob.size > 0);
+    const loadedTop = await PDFDocument.load(await topBlob.arrayBuffer());
+    assert.strictEqual(loadedTop.getPageCount(), 1);
+
+    // Non-WinAnsi characters (e.g., emoji/Hindi) must sanitize gracefully instead of throwing
+    const unicodeBlob = await addWatermarkToPdf(file, {
+      text: 'KloudPDF 🔒 Verify',
+      position: 'bottom',
+      rotation: -45,
+    });
+    assert.ok(unicodeBlob.size > 0);
+
+    // Image watermark mode with valid JPEG fixture
+    const imgFile = new File([SAMPLE_JPEG_BYTES], 'logo.jpg', { type: 'image/jpeg' });
+    const imgWatermarkBlob = await addWatermarkToPdf(file, {
+      mode: 'image',
+      imageFile: imgFile,
+      imageScale: 35,
+      opacity: 0.45,
+      position: 'center',
+      rotation: 0,
+    });
+    assert.ok(imgWatermarkBlob.size > 0);
+    const loadedImgWatermarked = await PDFDocument.load(await imgWatermarkBlob.arrayBuffer());
+    assert.strictEqual(loadedImgWatermarked.getPageCount(), 1);
   });
 });
