@@ -18,6 +18,7 @@ interface PDFPageThumbnailProps {
   onSelect?: (pageNumber: number) => void;
   onRotate?: (pageNumber: number) => void;
   onDelete?: (pageNumber: number) => void;
+  overlay?: React.ReactNode;
 }
 
 export const PDFPageThumbnail: React.FC<PDFPageThumbnailProps> = ({
@@ -32,6 +33,7 @@ export const PDFPageThumbnail: React.FC<PDFPageThumbnailProps> = ({
   onSelect,
   onRotate,
   onDelete,
+  overlay,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -127,6 +129,8 @@ export const PDFPageThumbnail: React.FC<PDFPageThumbnailProps> = ({
         ) : (
           <canvas ref={canvasRef} className="thumbnail-canvas" />
         )}
+
+        {overlay}
 
         {selectable && (
           <div className={`thumbnail-checkbox ${selected ? 'checked' : ''}`}>

@@ -43,11 +43,15 @@ export interface ToolWorkspaceOptionsState {
   formFieldValues: Record<string, string | boolean>;
   flattenOnSave: boolean;
   deskewManualAngle: number;
+  watermarkMode?: 'text' | 'image';
   watermarkText: string;
+  watermarkImageFile?: File | null;
+  watermarkImageScale?: number;
   watermarkColor: 'gray' | 'red' | 'blue' | 'black';
   watermarkPosition: 'center' | 'top' | 'bottom';
   watermarkOpacity: number;
   watermarkSize: number;
+  watermarkRotation?: number;
   pageNumberPosition: PageNumberPosition;
   pageNumberFormat: 'Page {n} of {total}' | 'Page {n}' | '{n}' | '{n} of {total}';
   protectPassword: string;
@@ -415,15 +419,25 @@ export const TOOL_HANDLERS: Partial<Record<ToolId, ToolHandler>> = {
   },
 
   watermark: async ({ primaryFile, baseName, options, setStatusText, setProgressDetail }) => {
-    if (!options.watermarkText.trim()) throw new Error('Please enter watermark text.');
+    const mode = options.watermarkMode ?? 'text';
+    if (mode === 'text' && !options.watermarkText.trim()) {
+      throw new Error('Please enter watermark text.');
+    }
+    if (mode === 'image' && !options.watermarkImageFile) {
+      throw new Error('Please select a watermark image file (PNG, JPG, or WebP).');
+    }
     setStatusText('Applying watermark...');
     const { addWatermarkToPdf } = await import('../pdf/watermark');
     const blob = await addWatermarkToPdf(primaryFile, {
+      mode,
       text: options.watermarkText,
+      imageFile: options.watermarkImageFile || undefined,
+      imageScale: options.watermarkImageScale,
       fontSize: options.watermarkSize,
       color: options.watermarkColor,
       position: options.watermarkPosition,
       opacity: options.watermarkOpacity,
+      rotation: options.watermarkRotation,
       onProgress: (cur, tot) => setProgressDetail(`Watermarking page ${cur} of ${tot}`),
     });
     return singlePdf(blob, `${baseName}_watermarked.pdf`);

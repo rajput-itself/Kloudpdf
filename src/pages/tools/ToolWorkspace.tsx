@@ -136,11 +136,14 @@ interface ToolSessionSnapshot {
   plainOrMdText?: string;
   textPageSize?: 'a4' | 'letter';
   textFontSize?: number;
+  watermarkMode?: 'text' | 'image';
   watermarkText?: string;
+  watermarkImageScale?: number;
   watermarkColor?: 'gray' | 'red' | 'blue' | 'black';
   watermarkPosition?: 'center' | 'top' | 'bottom';
   watermarkOpacity?: number;
   watermarkSize?: number;
+  watermarkRotation?: number;
   pageNumberPosition?: PageNumberPosition;
   pageNumberFormat?: 'Page {n} of {total}' | 'Page {n}' | '{n}' | '{n} of {total}';
   grayscaleMode?: 'standard' | 'high-contrast';
@@ -305,7 +308,19 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({
   const [textFontSize, setTextFontSize] = useState<number>(() => s?.textFontSize ?? 11);
 
   // Watermark options
+  const [watermarkMode, setWatermarkMode] = useState<'text' | 'image'>(
+    () => s?.watermarkMode ?? 'text'
+  );
   const [watermarkText, setWatermarkText] = useState(() => s?.watermarkText ?? 'CONFIDENTIAL');
+  const [watermarkImageFile, setWatermarkImageFile] = useState<File | null>(null);
+  const [watermarkImagePreviewUrl, setWatermarkImagePreviewUrl] = useState<string | null>(null);
+  const [watermarkImageScale, setWatermarkImageScale] = useState<number>(
+    () => s?.watermarkImageScale ?? 30
+  );
+  const [watermarkImageScaleInput, setWatermarkImageScaleInput] = useState<string>(() =>
+    String(s?.watermarkImageScale ?? 30)
+  );
+  const watermarkImageInputRef = useRef<HTMLInputElement | null>(null);
   const [watermarkColor, setWatermarkColor] = useState<'gray' | 'red' | 'blue' | 'black'>(
     () => s?.watermarkColor ?? 'gray'
   );
@@ -316,6 +331,24 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({
     () => s?.watermarkOpacity ?? 0.25
   );
   const [watermarkSize, setWatermarkSize] = useState<number>(() => s?.watermarkSize ?? 48);
+  const [watermarkSizeInput, setWatermarkSizeInput] = useState<string>(() =>
+    String(s?.watermarkSize ?? 48)
+  );
+  const [watermarkRotation, setWatermarkRotation] = useState<number>(
+    () => s?.watermarkRotation ?? 45
+  );
+
+  useEffect(() => {
+    if (!watermarkImageFile) {
+      setWatermarkImagePreviewUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(watermarkImageFile);
+    setWatermarkImagePreviewUrl(url);
+    return () => {
+      URL.revokeObjectURL(url);
+    };
+  }, [watermarkImageFile]);
 
   // Page numbers options
   const [pageNumberPosition, setPageNumberPosition] = useState<PageNumberPosition>(
@@ -465,11 +498,14 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({
       plainOrMdText,
       textPageSize,
       textFontSize,
+      watermarkMode,
       watermarkText,
+      watermarkImageScale,
       watermarkColor,
       watermarkPosition,
       watermarkOpacity,
       watermarkSize,
+      watermarkRotation,
       pageNumberPosition,
       pageNumberFormat,
       grayscaleMode,
@@ -521,11 +557,14 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({
     plainOrMdText,
     textPageSize,
     textFontSize,
+    watermarkMode,
     watermarkText,
+    watermarkImageScale,
     watermarkColor,
     watermarkPosition,
     watermarkOpacity,
     watermarkSize,
+    watermarkRotation,
     pageNumberPosition,
     pageNumberFormat,
     grayscaleMode,
@@ -1046,6 +1085,7 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({
     setDetectedFormFields([]);
     setFormFieldValues({});
     setDeskewManualAngle(0);
+    setWatermarkImageFile(null);
     initialSnapshotRef.current = null;
     clearSessionState(sessionKey);
     void clearWorkspaceFiles(workspaceFilesKey);
@@ -1115,11 +1155,15 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({
           formFieldValues,
           flattenOnSave,
           deskewManualAngle,
+          watermarkMode,
           watermarkText,
+          watermarkImageFile,
+          watermarkImageScale,
           watermarkColor,
           watermarkPosition,
           watermarkOpacity,
           watermarkSize,
+          watermarkRotation,
           pageNumberPosition,
           pageNumberFormat,
           protectPassword,
@@ -1798,7 +1842,76 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({
                       </div>
 
                       <div style={{ maxWidth: '240px', margin: '1rem auto' }}>
-                        <PDFPageThumbnail pdfDoc={pdfDoc} pageNumber={1} rotation={0} />
+                        <PDFPageThumbnail
+                          pdfDoc={pdfDoc}
+                          pageNumber={1}
+                          rotation={0}
+                          overlay={
+                            tool.id === 'watermark' &&
+                            ((watermarkMode === 'text' && watermarkText.trim()) ||
+                              (watermarkMode === 'image' && watermarkImagePreviewUrl)) ? (
+                              <div
+                                aria-hidden="true"
+                                style={{
+                                  position: 'absolute',
+                                  inset: '8px',
+                                  pointerEvents: 'none',
+                                  overflow: 'hidden',
+                                  display: 'flex',
+                                  alignItems:
+                                    watermarkPosition === 'top'
+                                      ? 'flex-start'
+                                      : watermarkPosition === 'bottom'
+                                        ? 'flex-end'
+                                        : 'center',
+                                  justifyContent: 'center',
+                                  padding: watermarkPosition === 'center' ? 0 : '18px 8px',
+                                }}
+                              >
+                                {watermarkMode === 'image' && watermarkImagePreviewUrl ? (
+                                  <img
+                                    src={watermarkImagePreviewUrl}
+                                    alt=""
+                                    style={{
+                                      width: `${watermarkImageScale}%`,
+                                      height: 'auto',
+                                      maxHeight: watermarkPosition === 'center' ? '78%' : '35%',
+                                      objectFit: 'contain',
+                                      opacity: watermarkOpacity,
+                                      transform: `rotate(${-watermarkRotation}deg)`,
+                                      transformOrigin: 'center center',
+                                      userSelect: 'none',
+                                    }}
+                                  />
+                                ) : (
+                                  <span
+                                    style={{
+                                      fontFamily: 'Helvetica, Arial, sans-serif',
+                                      fontWeight: 700,
+                                      fontSize: `${Math.max(8, Math.round(watermarkSize * 0.35))}px`,
+                                      lineHeight: 1.1,
+                                      whiteSpace: 'nowrap',
+                                      opacity: watermarkOpacity,
+                                      color:
+                                        watermarkColor === 'red'
+                                          ? 'rgb(217, 51, 51)'
+                                          : watermarkColor === 'blue'
+                                            ? 'rgb(26, 115, 230)'
+                                            : watermarkColor === 'black'
+                                              ? 'rgb(26, 26, 26)'
+                                              : 'rgb(128, 128, 128)',
+                                      transform: `rotate(${-watermarkRotation}deg)`,
+                                      transformOrigin: 'center center',
+                                      userSelect: 'none',
+                                    }}
+                                  >
+                                    {watermarkText}
+                                  </span>
+                                )}
+                              </div>
+                            ) : undefined
+                          }
+                        />
                         <p
                           className="text-xs text-secondary text-center"
                           style={{ marginTop: '0.5rem', textAlign: 'center' }}
@@ -2876,32 +2989,291 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({
                 {tool.id === 'watermark' && (
                   <>
                     <div className="form-group">
-                      <label className="form-label" htmlFor="watermark-text-input">
-                        Watermark Text
-                      </label>
-                      <input
-                        id="watermark-text-input"
-                        type="text"
-                        className="form-input"
-                        value={watermarkText}
-                        onChange={(e) => setWatermarkText(e.target.value)}
-                        placeholder="e.g. CONFIDENTIAL"
-                      />
+                      <label className="form-label">Watermark Type</label>
+                      <div className="options-pill-group">
+                        <button
+                          type="button"
+                          className={`options-pill ${watermarkMode === 'text' ? 'active' : ''}`}
+                          onClick={() => {
+                            setWatermarkMode('text');
+                            if (watermarkPosition === 'center' && watermarkRotation === 0) {
+                              setWatermarkRotation(45);
+                            }
+                          }}
+                        >
+                          Text
+                        </button>
+                        <button
+                          type="button"
+                          className={`options-pill ${watermarkMode === 'image' ? 'active' : ''}`}
+                          onClick={() => {
+                            setWatermarkMode('image');
+                            if (watermarkRotation === 45) {
+                              setWatermarkRotation(0);
+                            }
+                          }}
+                        >
+                          Image
+                        </button>
+                      </div>
                     </div>
 
-                    <div className="form-group">
-                      <label className="form-label">Color</label>
-                      <select
-                        className="form-select"
-                        value={watermarkColor}
-                        onChange={(e) => setWatermarkColor(e.target.value as 'gray' | 'red' | 'blue' | 'black')}
-                      >
-                        <option value="gray">Subtle Gray</option>
-                        <option value="red">Warning Red</option>
-                        <option value="blue">Doc Blue</option>
-                        <option value="black">Deep Black</option>
-                      </select>
-                    </div>
+                    {watermarkMode === 'text' ? (
+                      <>
+                        <div className="form-group">
+                          <label className="form-label" htmlFor="watermark-text-input">
+                            Watermark Text
+                          </label>
+                          <input
+                            id="watermark-text-input"
+                            type="text"
+                            className="form-input"
+                            value={watermarkText}
+                            onChange={(e) => setWatermarkText(e.target.value)}
+                            placeholder="e.g. CONFIDENTIAL"
+                          />
+                        </div>
+
+                        <div className="form-group">
+                          <label className="form-label">Color</label>
+                          <select
+                            className="form-select"
+                            value={watermarkColor}
+                            onChange={(e) =>
+                              setWatermarkColor(e.target.value as 'gray' | 'red' | 'blue' | 'black')
+                            }
+                          >
+                            <option value="gray">Subtle Gray</option>
+                            <option value="red">Warning Red</option>
+                            <option value="blue">Doc Blue</option>
+                            <option value="black">Deep Black</option>
+                          </select>
+                        </div>
+
+                        <div className="form-group">
+                          <div className="flex items-center justify-between" style={{ gap: '8px' }}>
+                            <label className="form-label" htmlFor="watermark-size-input">
+                              Font Size
+                            </label>
+                            <div className="flex items-center" style={{ gap: '4px' }}>
+                              <input
+                                id="watermark-size-input"
+                                type="number"
+                                min={12}
+                                max={240}
+                                step={1}
+                                className="form-input"
+                                style={{ width: '72px', height: '30px', padding: '0 8px', textAlign: 'right' }}
+                                value={watermarkSizeInput}
+                                onChange={(e) => {
+                                  const raw = e.target.value;
+                                  setWatermarkSizeInput(raw);
+                                  const parsed = parseInt(raw, 10);
+                                  if (Number.isFinite(parsed) && parsed >= 12) {
+                                    setWatermarkSize(Math.min(240, parsed));
+                                  }
+                                }}
+                                onBlur={() => {
+                                  const parsed = parseInt(watermarkSizeInput, 10);
+                                  const clamped = Number.isFinite(parsed)
+                                    ? Math.min(240, Math.max(12, parsed))
+                                    : 48;
+                                  setWatermarkSize(clamped);
+                                  setWatermarkSizeInput(String(clamped));
+                                }}
+                                aria-label="Watermark font size in points"
+                              />
+                              <span className="text-xs text-secondary">pt</span>
+                            </div>
+                          </div>
+                          <div className="deskew-slider-box">
+                            <input
+                              type="range"
+                              className="deskew-slider"
+                              min={12}
+                              max={180}
+                              step={2}
+                              value={Math.min(180, Math.max(12, watermarkSize))}
+                              onChange={(e) => {
+                                const val = parseInt(e.target.value, 10);
+                                setWatermarkSize(val);
+                                setWatermarkSizeInput(String(val));
+                              }}
+                              aria-label="Adjust watermark font size"
+                            />
+                            <div className="options-pill-group" style={{ marginTop: '4px' }}>
+                              {[32, 48, 72, 108].map((presetSize) => (
+                                <button
+                                  key={presetSize}
+                                  type="button"
+                                  className={`options-pill ${watermarkSize === presetSize ? 'active' : ''}`}
+                                  style={{ minWidth: 0, minHeight: '28px', fontSize: '11px' }}
+                                  onClick={() => {
+                                    setWatermarkSize(presetSize);
+                                    setWatermarkSizeInput(String(presetSize));
+                                  }}
+                                >
+                                  {presetSize}pt
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div className="form-group">
+                          <label className="form-label" htmlFor="watermark-image-input">
+                            Watermark Image
+                          </label>
+                          <input
+                            ref={watermarkImageInputRef}
+                            id="watermark-image-input"
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp"
+                            style={{ display: 'none' }}
+                            onChange={(e) => {
+                              const picked = e.target.files?.[0];
+                              if (picked) {
+                                setWatermarkImageFile(picked);
+                                setErrorMessage(null);
+                              }
+                              e.target.value = '';
+                            }}
+                          />
+
+                          {watermarkImageFile ? (
+                            <div className="file-list-item">
+                              <div className="file-item-left">
+                                {watermarkImagePreviewUrl ? (
+                                  <img
+                                    src={watermarkImagePreviewUrl}
+                                    alt="Selected watermark"
+                                    style={{
+                                      width: '34px',
+                                      height: '34px',
+                                      objectFit: 'contain',
+                                      borderRadius: '4px',
+                                      border: '1px solid var(--color-border)',
+                                      background: '#fff',
+                                      flexShrink: 0,
+                                    }}
+                                  />
+                                ) : (
+                                  <FileImage size={20} className="file-item-icon" />
+                                )}
+                                <div className="file-item-details">
+                                  <span className="file-item-name">{watermarkImageFile.name}</span>
+                                  <span className="file-item-size">
+                                    {formatBytes(watermarkImageFile.size)}
+                                  </span>
+                                </div>
+                              </div>
+                              <div className="file-item-actions">
+                                <button
+                                  type="button"
+                                  className="file-item-btn"
+                                  onClick={() => watermarkImageInputRef.current?.click()}
+                                  title="Replace watermark image"
+                                  aria-label="Replace watermark image"
+                                >
+                                  <Plus size={14} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="file-item-btn file-item-delete"
+                                  onClick={() => setWatermarkImageFile(null)}
+                                  title="Remove watermark image"
+                                  aria-label="Remove watermark image"
+                                >
+                                  <Trash2 size={14} />
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            <Button
+                              variant="secondary"
+                              size="md"
+                              onClick={() => watermarkImageInputRef.current?.click()}
+                              icon={<FileImage size={16} />}
+                              style={{ width: '100%' }}
+                            >
+                              Select Image (PNG, JPG, WebP)
+                            </Button>
+                          )}
+                        </div>
+
+                        <div className="form-group">
+                          <div className="flex items-center justify-between" style={{ gap: '8px' }}>
+                            <label className="form-label" htmlFor="watermark-image-scale-input">
+                              Image Width
+                            </label>
+                            <div className="flex items-center" style={{ gap: '4px' }}>
+                              <input
+                                id="watermark-image-scale-input"
+                                type="number"
+                                min={10}
+                                max={85}
+                                step={1}
+                                className="form-input"
+                                style={{ width: '72px', height: '30px', padding: '0 8px', textAlign: 'right' }}
+                                value={watermarkImageScaleInput}
+                                onChange={(e) => {
+                                  const raw = e.target.value;
+                                  setWatermarkImageScaleInput(raw);
+                                  const parsed = parseInt(raw, 10);
+                                  if (Number.isFinite(parsed) && parsed >= 10) {
+                                    setWatermarkImageScale(Math.min(85, parsed));
+                                  }
+                                }}
+                                onBlur={() => {
+                                  const parsed = parseInt(watermarkImageScaleInput, 10);
+                                  const clamped = Number.isFinite(parsed)
+                                    ? Math.min(85, Math.max(10, parsed))
+                                    : 30;
+                                  setWatermarkImageScale(clamped);
+                                  setWatermarkImageScaleInput(String(clamped));
+                                }}
+                                aria-label="Watermark image width percentage"
+                              />
+                              <span className="text-xs text-secondary">%</span>
+                            </div>
+                          </div>
+                          <div className="deskew-slider-box">
+                            <input
+                              type="range"
+                              className="deskew-slider"
+                              min={10}
+                              max={85}
+                              step={1}
+                              value={Math.min(85, Math.max(10, watermarkImageScale))}
+                              onChange={(e) => {
+                                const val = parseInt(e.target.value, 10);
+                                setWatermarkImageScale(val);
+                                setWatermarkImageScaleInput(String(val));
+                              }}
+                              aria-label="Adjust watermark image size"
+                            />
+                            <div className="options-pill-group" style={{ marginTop: '4px' }}>
+                              {[15, 30, 50, 75].map((pct) => (
+                                <button
+                                  key={pct}
+                                  type="button"
+                                  className={`options-pill ${watermarkImageScale === pct ? 'active' : ''}`}
+                                  style={{ minWidth: 0, minHeight: '28px', fontSize: '11px' }}
+                                  onClick={() => {
+                                    setWatermarkImageScale(pct);
+                                    setWatermarkImageScaleInput(String(pct));
+                                  }}
+                                >
+                                  {pct}%
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+                      </>
+                    )}
 
                     <div className="form-group">
                       <label className="form-label">Opacity</label>
@@ -2912,20 +3284,9 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({
                       >
                         <option value={0.15}>Faint (15%)</option>
                         <option value={0.25}>Standard (25%)</option>
-                        <option value={0.45}>Bold (45%)</option>
-                      </select>
-                    </div>
-
-                    <div className="form-group">
-                      <label className="form-label">Font Size</label>
-                      <select
-                        className="form-select"
-                        value={watermarkSize}
-                        onChange={(e) => setWatermarkSize(parseInt(e.target.value, 10))}
-                      >
-                        <option value={32}>Small (32 pt)</option>
-                        <option value={48}>Medium (48 pt)</option>
-                        <option value={64}>Large (64 pt)</option>
+                        <option value={0.45}>Medium (45%)</option>
+                        <option value={0.7}>Strong (70%)</option>
+                        <option value={1}>Opaque (100%)</option>
                       </select>
                     </div>
 
@@ -2935,25 +3296,56 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({
                         <button
                           type="button"
                           className={`options-pill ${watermarkPosition === 'center' ? 'active' : ''}`}
-                          onClick={() => setWatermarkPosition('center')}
+                          onClick={() => {
+                            setWatermarkPosition('center');
+                            if (watermarkMode === 'text' && watermarkRotation === 0) {
+                              setWatermarkRotation(45);
+                            }
+                          }}
                         >
                           Center
                         </button>
                         <button
                           type="button"
                           className={`options-pill ${watermarkPosition === 'top' ? 'active' : ''}`}
-                          onClick={() => setWatermarkPosition('top')}
+                          onClick={() => {
+                            setWatermarkPosition('top');
+                            if (watermarkRotation === 45 || watermarkRotation === -45) {
+                              setWatermarkRotation(0);
+                            }
+                          }}
                         >
                           Top
                         </button>
                         <button
                           type="button"
                           className={`options-pill ${watermarkPosition === 'bottom' ? 'active' : ''}`}
-                          onClick={() => setWatermarkPosition('bottom')}
+                          onClick={() => {
+                            setWatermarkPosition('bottom');
+                            if (watermarkRotation === 45 || watermarkRotation === -45) {
+                              setWatermarkRotation(0);
+                            }
+                          }}
                         >
                           Bottom
                         </button>
                       </div>
+                    </div>
+
+                    <div className="form-group">
+                      <label className="form-label" htmlFor="watermark-rotation-select">
+                        Rotation
+                      </label>
+                      <select
+                        id="watermark-rotation-select"
+                        className="form-select"
+                        value={watermarkRotation}
+                        onChange={(e) => setWatermarkRotation(parseInt(e.target.value, 10))}
+                      >
+                        <option value={45}>Diagonal (45°)</option>
+                        <option value={-45}>Reverse Diagonal (-45°)</option>
+                        <option value={0}>Horizontal (0°)</option>
+                      </select>
                     </div>
                   </>
                 )}
