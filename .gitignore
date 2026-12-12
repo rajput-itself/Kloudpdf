@@ -9,11 +9,26 @@ lerna-debug.log*
 
 # Node modules
 node_modules
+# Build, test & cache outputs
 dist
 dist-ssr
 playwright-report
 test-results
+playwright/.cache/
+blob-report/
+coverage/
+.cache/
+*.tsbuildinfo
 *.local
+*.tmp
+*.patch
+
+# Environment & local secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
 
 # Editor directories and files
 .vscode/*
