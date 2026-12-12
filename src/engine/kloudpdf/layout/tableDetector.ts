@@ -88,9 +88,9 @@ function splitSideBySideRegions(
     for (let i = sStart; i <= sEnd; i++) occ[i] = (occ[i] ?? 0) + 1;
   }
 
-  // Only split on wide multi-table page gutters (>= 15% page width / 100pt)
-  // AND verify right-hand buckets represent independent tables rather than right-aligned numeric columns.
-  const wideGutterThreshold = Math.max(100, pageWidth * 0.15, medianFont * 11);
+  // Only split on wide center/page-section gutters (>= 25% page width / 160pt)
+  // AND verify right-hand buckets represent independent tables rather than wide middle columns.
+  const wideGutterThreshold = Math.max(160, pageWidth * 0.25, medianFont * 15);
   const splitXs: number[] = [];
   let zeroRunStart = -1;
   for (let i = 0; i < len; i++) {

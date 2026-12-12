@@ -40,8 +40,9 @@ setKloudPdfEngineEnabled(false); // or localStorage.setItem('kloudpdf_engine_v3_
 - Removed SheetJS `xlsx@0.18.5` chunk (`office-excel`): `-429.48 kB` (`0` bytes shipped)
 
 ### 105-Document Core Benchmark (`src/tests/kloudpdfBenchmark100.ts`, isolated timings)
-- **KloudPDF Engine v3**: `1424/1428` cells (`99.7%`), `105/105` exact structures (`100%`), `105/105` valid ExcelJS `.xlsx` workbooks (`total=373ms`: extract `147ms`, export `226ms`, cold `55.1ms`, warm avg `3.06ms/doc`, heap `47.5 MB`)
-- **Legacy `pdfToExcel.ts` v1**: `1220/1428` cells (`85.4%`), `65/105` exact structures (`61.9%`), `105/105` valid OOXML workbooks (`total=107ms`: extract `99ms`, export `8ms`, cold `4.4ms`, warm avg `0.99ms/doc`)
+- **KloudPDF Engine v3**: `1428/1428` cells (`100.0%`), `105/105` exact structures (`100%`), `105/105` valid ExcelJS `.xlsx` workbooks (`total=395ms`: extract `162ms`, export `233ms`, cold `64.3ms`, warm avg `3.18ms/doc`, heap `45.7 MB`)
+- **Large 25-Page Stress PDF (`500` body rows + repeated headers)**: `1` merged table (`501` worksheet rows), `extract=57ms`, `export=21ms`, `endToEnd=78ms`
+- **Legacy `pdfToExcel.ts` v1**: `1220/1428` cells (`85.4%`), `65/105` exact structures (`61.9%`), `105/105` valid OOXML workbooks (`total=114ms`: extract `106ms`, export `9ms`, cold `4.5ms`, warm avg `1.05ms/doc`)
 
 ### 100-Document Independent Validation (`src/tests/kloudpdfIndependent100.ts`)
 - Digital/Mixed cells: `1730/1730` (`100.0%`), Scanned classification: `10/10`, Mixed classification: `10/10`, Valid ExcelJS workbooks: `90/90`, Formula-injection protections: `10/10`, Devanagari Unicode XLSX: `PASS` (`cold=44.9ms`, `warmAvg=1.47ms/doc`, `totalExport=209ms`, heap `43.1 MB`)

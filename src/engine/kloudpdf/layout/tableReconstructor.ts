@@ -47,18 +47,39 @@ function inferBorderlessBoundaries(lines: RawTextSpan[][]): number[] {
     }
   }
 
-  // Compute median adjacent gaps and snap each boundary onto a zero-occupancy valley when available
+  // Compute strict linear separator between adjacent columns across all rows in ref when disjoint,
+  // otherwise select the zero-occupancy valley minimizing column-assignment crossings.
   const boundaries: number[] = [];
   for (let c = 0; c < colCount - 1; c++) {
-    const mids = ref
-      .filter((line) => line[c] && line[c + 1])
-      .map((line) => (line[c]!.x + line[c]!.width + line[c + 1]!.x) / 2);
-    if (mids.length === 0) continue;
-    const rawMid = median(mids);
+    const pairs = ref.filter((line) => line[c] && line[c + 1]);
+    if (pairs.length === 0) continue;
+
+    const leftMaxRight = Math.max(...pairs.map((line) => line[c]!.x + line[c]!.width));
+    const rightMinLeft = Math.min(...pairs.map((line) => line[c + 1]!.x));
+    if (leftMaxRight <= rightMinLeft) {
+      boundaries.push((leftMaxRight + rightMinLeft) / 2);
+      continue;
+    }
+
+    const rawMid = median(pairs.map((line) => (line[c]!.x + line[c]!.width + line[c + 1]!.x) / 2));
+    const countCrossings = (bound: number) =>
+      pairs.reduce(
+        (acc, line) =>
+          acc +
+          (line[c]!.x + line[c]!.width > bound ? 1 : 0) +
+          (line[c + 1]!.x < bound ? 1 : 0),
+        0
+      );
+
     const bestValley = valleys
       .filter((v) => Math.abs(v.center - rawMid) <= 45 && !boundaries.some((b) => Math.abs(b - v.center) < 8))
-      .sort((a, b) => Math.abs(a.center - rawMid) - Math.abs(b.center - rawMid) || b.width - a.width)[0];
-    boundaries.push(bestValley ? bestValley.center : rawMid);
+      .sort(
+        (a, b) =>
+          countCrossings(a.center) - countCrossings(b.center) ||
+          Math.abs(a.center - rawMid) - Math.abs(b.center - rawMid) ||
+          b.width - a.width
+      )[0];
+    boundaries.push(bestValley && countCrossings(bestValley.center) <= countCrossings(rawMid) ? bestValley.center : rawMid);
   }
   return boundaries.sort((a, b) => a - b);
 }

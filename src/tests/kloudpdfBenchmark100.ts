@@ -420,6 +420,8 @@ async function runBenchmark() {
     }
     if (s3.matched === s3.total) {
       perCategory[c.category]!.v3Ok++;
+    } else if (process.env.DEBUG_MISMATCH) {
+      console.log('[v3 mismatch]', c.id, JSON.stringify({ expected: c.expectedRows, actual: v3Rows, bounds: v3Res.tables[0]?.columnBoundaries }));
     }
     if (v3Res.tables.length > 0) {
       const tV3Exp0 = performance.now();
@@ -490,6 +492,43 @@ async function runBenchmark() {
   for (const [cat, stats] of Object.entries(perCategory)) {
     console.log(`  - ${cat.padEnd(20)}: v3=${stats.v3Ok}/${stats.docs} | legacy=${stats.legOk}/${stats.docs}`);
   }
+
+  // Large PDF end-to-end test: 25 pages x 20 data rows (500 body rows + repeated headers -> 1 merged table)
+  const bigPdf = await PDFDocument.create();
+  const bigBold = await bigPdf.embedFont(StandardFonts.HelveticaBold);
+  const bigReg = await bigPdf.embedFont(StandardFonts.Helvetica);
+  for (let p = 0; p < 25; p++) {
+    const page = bigPdf.addPage([620, 760]);
+    const xs = [45, 165, 365, 495];
+    ['LedgerID', 'Description', 'Category', 'Amount'].forEach((h, c) =>
+      page.drawText(h, { x: xs[c]!, y: 710, size: 9.5, font: bigBold })
+    );
+    for (let r = 0; r < 20; r++) {
+      const y = 684 - r * 24;
+      const rowNum = p * 20 + r + 1;
+      page.drawText(`00${String(rowNum).padStart(4, '0')}`, { x: xs[0]!, y, size: 9, font: bigReg });
+      page.drawText(`Entry Line #${rowNum}`, { x: xs[1]!, y, size: 9, font: bigReg });
+      page.drawText(r % 2 === 0 ? 'Operations' : 'Reserve', { x: xs[2]!, y, size: 9, font: bigReg });
+      page.drawText(`$${(rowNum * 12.5).toFixed(2)}`, { x: xs[3]!, y, size: 9, font: bigReg });
+    }
+  }
+  const bigFile = new File([await bigPdf.save()], 'large_25p_500rows.pdf', { type: 'application/pdf' });
+  const bigHeapBefore = process.memoryUsage().heapUsed;
+  const bigT0 = performance.now();
+  const bigExt = await extractTablesWithKloudPdfEngine(bigFile, { conversionMode: 'no-ocr', useWorker: false });
+  const bigT1 = performance.now();
+  const bigXlsx = await exportSpreadsheetWithKloudPdfEngine(bigExt.tables, 'xlsx', 'large_25p');
+  const bigT2 = performance.now();
+  const bigHeapAfter = process.memoryUsage().heapUsed;
+  const bigWb = new ExcelJS.Workbook();
+  await bigWb.xlsx.load(await bigXlsx.blob.arrayBuffer());
+  console.log('\n=== Large PDF End-to-End Stress Benchmark (25 pages, 500 body rows) ===');
+  console.log(
+    `Merged Tables: ${bigExt.tables.length} | Extracted Rows: ${bigExt.tables[0]?.rows.length ?? 0} | ExcelJS Worksheet Rows: ${bigWb.worksheets[0]?.rowCount ?? 0}`
+  );
+  console.log(
+    `Timing: extract=${Math.round(bigT1 - bigT0)}ms | export=${Math.round(bigT2 - bigT1)}ms | endToEnd=${Math.round(bigT2 - bigT0)}ms | HeapDelta=${((bigHeapAfter - bigHeapBefore) / (1024 * 1024)).toFixed(1)} MB`
+  );
 }
 
 void runBenchmark();
