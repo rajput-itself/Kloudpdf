@@ -308,10 +308,13 @@ export const TOOL_HANDLERS: Partial<Record<ToolId, ToolHandler>> = {
 
   'pdf-to-excel': async ({ primaryFile, baseName, options, setStatusText, setProgressDetail }) => {
     setStatusText(`Generating ${options.excelExportFormat.toUpperCase()} spreadsheet...`);
-    const { extractTablesFromPdf, exportTablesToSpreadsheet } = await import('../conversion/pdfToExcel');
+    const {
+      extractTablesWithKloudPdfEngine,
+      exportSpreadsheetWithKloudPdfEngine,
+    } = await import('../../engine/kloudpdf');
     let tablesToExport = options.extractedTables;
     if (tablesToExport.length === 0) {
-      const extRes = await extractTablesFromPdf(primaryFile, {
+      const extRes = await extractTablesWithKloudPdfEngine(primaryFile, {
         conversionMode: options.excelConversionMode,
         enableOcrFallback: options.excelConversionMode !== 'no-ocr' && options.ocrSearchablePdf,
         ocrLanguage: options.ocrLanguage,
@@ -319,8 +322,29 @@ export const TOOL_HANDLERS: Partial<Record<ToolId, ToolHandler>> = {
       });
       tablesToExport = extRes.tables;
     }
-    const exported = exportTablesToSpreadsheet(
-      tablesToExport,
+    const canonicalTables = tablesToExport.map((t) => {
+      const existing = t as Partial<import('../../engine/kloudpdf').CanonicalTable>;
+      return {
+        id: t.id,
+        pageNumber: t.pageNumber,
+        title: t.title,
+        bbox: existing.bbox ?? { x: 0, y: 0, width: t.geometry?.pageWidth ?? 595, height: 842 },
+        rowCount: t.rows.length,
+        colCount: t.rows[0]?.length ?? 0,
+        headerRowCount: existing.headerRowCount ?? 1,
+        columnBoundaries: existing.columnBoundaries ?? t.geometry?.boundaries ?? [],
+        rows: t.rows,
+        cells: existing.cells ?? [],
+        merges: existing.merges ?? [],
+        lowConfidenceRows: t.lowConfidenceRows,
+        confidence: existing.confidence ?? (t.lowConfidenceRows.length > 0 ? 0.72 : 0.92),
+        strategy: existing.strategy ?? (t.source === 'ocr' ? 'ocr-table' : 'borderless-projection'),
+        source: t.source,
+        geometry: t.geometry ?? { lines: [], boundaries: [], pageWidth: 595, rotation: 0 },
+      };
+    });
+    const exported = await exportSpreadsheetWithKloudPdfEngine(
+      canonicalTables,
       options.excelExportFormat,
       baseName,
       options.excelWorksheetLayout
