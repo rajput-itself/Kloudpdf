@@ -2,6 +2,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PDFDocument, StandardFonts, degrees, rgb } from 'pdf-lib';
 import type { PageViewport } from 'pdfjs-dist';
+import { encryptPDF } from '@pdfsmaller/pdf-encrypt';
 import ExcelJS from 'exceljs';
 import {
   extractTablesWithKloudPdfEngine,
@@ -9,6 +10,7 @@ import {
   isKloudPdfEngineEnabled,
   setKloudPdfEngineEnabled,
 } from '../engine/kloudpdf';
+import { KloudPdfEngineError } from '../engine/kloudpdf/core/errors';
 import { parseTypedCellValue, isIdentifierColumnHeader } from '../engine/kloudpdf/types/dataTypeRecognizer';
 import { classifyPage } from '../engine/kloudpdf/analysis/classifier';
 import { parseExcelWorkbook } from '../services/conversion/excelToPdf';
@@ -270,5 +272,83 @@ describe('KloudPDF Engine v3 — Modular PDF-to-Excel Engine', () => {
       setKloudPdfEngineEnabled(true);
     }
     assert.strictEqual(isKloudPdfEngineEnabled(), true);
+  });
+
+  test('Handles AbortSignal cancellation, invalid PDF input, and password-protected PDFs with structured errors', async () => {
+    const validPdf = await PDFDocument.create();
+    const page = validPdf.addPage([500, 400]);
+    const font = await validPdf.embedFont(StandardFonts.Helvetica);
+    page.drawText('Col1', { x: 40, y: 320, size: 10, font });
+    page.drawText('Col2', { x: 200, y: 320, size: 10, font });
+    page.drawText('A', { x: 40, y: 295, size: 10, font });
+    page.drawText('1', { x: 200, y: 295, size: 10, font });
+    const validBytes = await validPdf.save();
+
+    // 1. Pre-aborted signal rejects with CANCELLED and does not fall back
+    const abortedController = new AbortController();
+    abortedController.abort();
+    await assert.rejects(
+      () =>
+        extractTablesWithKloudPdfEngine(
+          new File([validBytes], 'cancel.pdf', { type: 'application/pdf' }),
+          { conversionMode: 'no-ocr', useWorker: false, signal: abortedController.signal }
+        ),
+      (err: unknown) => err instanceof KloudPdfEngineError && err.code === 'CANCELLED'
+    );
+
+    // 2. Corrupted PDF bytes reject cleanly with INVALID_INPUT
+    const corruptFile = new File([new Uint8Array([1, 2, 3, 4, 5])], 'bad.pdf', {
+      type: 'application/pdf',
+    });
+    await assert.rejects(
+      () =>
+        extractTablesWithKloudPdfEngine(corruptFile, {
+          conversionMode: 'no-ocr',
+          useWorker: false,
+        }),
+      (err: unknown) => err instanceof KloudPdfEngineError && err.code === 'INVALID_INPUT'
+    );
+
+    // 3. Password-protected PDF rejects cleanly with PASSWORD_PROTECTED
+    const encryptedBytes = await encryptPDF(new Uint8Array(validBytes), 'Secret123!');
+    const lockedFile = new File([encryptedBytes], 'locked.pdf', { type: 'application/pdf' });
+    await assert.rejects(
+      () =>
+        extractTablesWithKloudPdfEngine(lockedFile, {
+          conversionMode: 'no-ocr',
+          useWorker: false,
+        }),
+      (err: unknown) => err instanceof KloudPdfEngineError && err.code === 'PASSWORD_PROTECTED'
+    );
+  });
+
+  test('Extracts multiple stacked tables on a single page and exports sanitized RFC 4180 CSV', async () => {
+    const pdf = await PDFDocument.create();
+    const page = pdf.addPage([600, 750]);
+    const font = await pdf.embedFont(StandardFonts.Helvetica);
+
+    // Top table
+    page.drawText('Item', { x: 50, y: 680, size: 10, font });
+    page.drawText('Qty', { x: 220, y: 680, size: 10, font });
+    page.drawText('Bolt, M6', { x: 50, y: 655, size: 10, font });
+    page.drawText('12', { x: 220, y: 655, size: 10, font });
+
+    // Wide vertical gap (> 150pt) separating second independent table
+    page.drawText('Month', { x: 50, y: 420, size: 10, font });
+    page.drawText('FormulaNote', { x: 220, y: 420, size: 10, font });
+    page.drawText('Jan', { x: 50, y: 395, size: 10, font });
+    page.drawText('=1+1', { x: 220, y: 395, size: 10, font });
+
+    const file = new File([await pdf.save()], 'multi-vertical.pdf', { type: 'application/pdf' });
+    const res = await extractTablesWithKloudPdfEngine(file, {
+      conversionMode: 'no-ocr',
+      useWorker: false,
+    });
+    assert.strictEqual(res.tables.length, 2, 'Expected 2 distinct tables separated by large vertical gap');
+
+    const csvExp = await exportSpreadsheetWithKloudPdfEngine(res.tables, 'csv', 'multi-vertical', 'one-sheet');
+    const csvText = await csvExp.blob.text();
+    assert.ok(csvText.includes('"Bolt, M6"'), 'Expected RFC 4180 quoted CSV field for embedded comma');
+    assert.ok(csvText.includes("'=1+1"), 'Expected formula prefix escaped in CSV export');
   });
 });

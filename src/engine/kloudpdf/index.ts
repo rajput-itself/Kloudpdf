@@ -5,7 +5,7 @@
  */
 
 import { runCoreExtractionPipeline } from './core/engine';
-import { isAbortError } from './core/errors';
+import { isAbortError, KloudPdfEngineError } from './core/errors';
 import { isKloudPdfEngineEnabled, setKloudPdfEngineEnabled } from './core/featureFlag';
 import { exportCanonicalWorkbook } from './export/xlsxExporter';
 import type {
@@ -120,7 +120,13 @@ export async function extractTablesWithKloudPdfEngine(
 
     return result;
   } catch (err) {
-    if (isAbortError(err)) throw err;
+    if (
+      isAbortError(err) ||
+      (err instanceof KloudPdfEngineError &&
+        (err.code === 'PASSWORD_PROTECTED' || err.code === 'INVALID_INPUT'))
+    ) {
+      throw err;
+    }
     const { extractTablesFromPdf } = await import('../../services/conversion/pdfToExcel');
     const legacy = await extractTablesFromPdf(file, options);
     const reason = err instanceof Error ? err.message : 'v3-exception';

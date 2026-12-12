@@ -61,7 +61,7 @@ export async function extractViaKloudPdfWorker(
       } else if (msg.type === 'error') {
         settled = true;
         cleanup();
-        reject(new KloudPdfEngineError('WORKER_FAILED', msg.message));
+        reject(new KloudPdfEngineError(msg.code ?? 'WORKER_FAILED', msg.message));
       }
     };
 

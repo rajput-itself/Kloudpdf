@@ -1,3 +1,4 @@
+import { KloudPdfEngineError, type KloudPdfErrorCode } from '../core/errors';
 import { runCoreExtractionPipeline } from '../core/engine';
 import type { ExcelConversionMode, KloudPdfExtractionResult } from '../types';
 
@@ -11,7 +12,7 @@ export interface WorkerRequestPayload {
 export type WorkerResponsePayload =
   | { type: 'progress'; id: string; current: number; total: number; status?: string }
   | { type: 'result'; id: string; result: KloudPdfExtractionResult }
-  | { type: 'error'; id: string; message: string };
+  | { type: 'error'; id: string; message: string; code?: KloudPdfErrorCode };
 
 self.onmessage = async (event: MessageEvent<WorkerRequestPayload>) => {
   const { id, buffer, conversionMode, pageNumbers } = event.data;
@@ -27,6 +28,7 @@ self.onmessage = async (event: MessageEvent<WorkerRequestPayload>) => {
     self.postMessage({ type: 'result', id, result } satisfies WorkerResponsePayload);
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
-    self.postMessage({ type: 'error', id, message } satisfies WorkerResponsePayload);
+    const code = err instanceof KloudPdfEngineError ? err.code : undefined;
+    self.postMessage({ type: 'error', id, message, code } satisfies WorkerResponsePayload);
   }
 };
