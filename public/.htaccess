@@ -29,14 +29,15 @@ ErrorDocument 404 /404.html
   RewriteRule ^batch/?$ /batch-pdf/ [R=301,L]
 </IfModule>
 
-# Staging / Temporary Hostinger Domain Indexing Protection
+# Staging / Temporary Hostinger Domain Indexing Protection (explicit staging-only match; never block kloudpdf.com)
 <IfModule mod_setenvif.c>
-  SetEnvIfNoCase Host "^kloudpdf\.com$" KLOUD_PROD_HOST=1
+  SetEnvIfNoCase Host "(^|\.)(hostingersite\.com|hstgr\.io|localhost|127\.0\.0\.1)(:\d+)?$" KLOUD_STAGING_HOST=1
+  SetEnvIfNoCase Host "^(staging|dev|preview)\." KLOUD_STAGING_HOST=1
 </IfModule>
 
 # Security Headers (Verified compatible with PDF.js WASM, Web Workers, Tesseract, and Blob previews)
 <IfModule mod_headers.c>
-  Header always set X-Robots-Tag "noindex, nofollow" env=!KLOUD_PROD_HOST
+  Header always set X-Robots-Tag "noindex, nofollow" env=KLOUD_STAGING_HOST
   Header always set X-Content-Type-Options "nosniff"
   Header always set X-Frame-Options "SAMEORIGIN"
   Header always set Referrer-Policy "strict-origin-when-cross-origin"
@@ -44,6 +45,12 @@ ErrorDocument 404 /404.html
   Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains"
   Header always set Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net https://unpkg.com; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' blob: https://cdn.jsdelivr.net https://unpkg.com https://tessdata.projectnaptha.com; frame-ancestors 'self'; object-src 'none'; base-uri 'self';"
 </IfModule>
+
+<Files "404.html">
+  <IfModule mod_headers.c>
+    Header always set X-Robots-Tag "noindex, nofollow"
+  </IfModule>
+</Files>
 
 # Cache Control Rules (Allow bfcache on HTML while caching hashed immutable bundles long-term)
 <IfModule mod_expires.c>
