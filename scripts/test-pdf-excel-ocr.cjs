@@ -32,7 +32,7 @@ Object.assign(globalThis,{DOMMatrix,ImageData,Path2D});
   const data=await extractTablesFromPdf(new File([await pdf.save()],'scan.pdf'),{conversionMode:'auto'});
   console.log(JSON.stringify({mixed,rows:data.tables.map(t=>t.rows),warnings:data.warnings}));
   assert.deepEqual(data.tables.flatMap(t=>t.rows),expected);
-  const XLSX=require('xlsx');const out=exportTablesToSpreadsheet(data.tables,'xlsx','ocr');
-  const wb=XLSX.read(await out.blob.arrayBuffer());assert.equal(wb.Sheets[wb.SheetNames[0]].C3.v,600);
+  const ExcelJS=require('exceljs');const out=exportTablesToSpreadsheet(data.tables,'xlsx','ocr');
+  const wb=new ExcelJS.Workbook();await wb.xlsx.load(await out.blob.arrayBuffer());assert.equal(wb.worksheets[0].getCell('C3').value,600);
  }
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -26,7 +26,7 @@ import {
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react';
-import type * as XLSX from 'xlsx';
+import type { ParsedWorkbook } from '../../services/conversion/excelToPdf';
 import { ToolDefinition, ToolId, ProcessingState, ProcessedResult, PDFPageInfo } from '../../types';
 import { FileUpload } from '../../components/FileUpload/FileUpload';
 import { ToolPageLayout } from '../../components/tools/ToolPageLayout';
@@ -222,7 +222,7 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({
   const wordPreviewRef = useRef<HTMLDivElement>(null);
 
   // Excel to PDF options & preview
-  const [excelWorkbook, setExcelWorkbook] = useState<XLSX.WorkBook | null>(null);
+  const [excelWorkbook, setExcelWorkbook] = useState<ParsedWorkbook | null>(null);
   const [excelSheetNames, setExcelSheetNames] = useState<string[]>([]);
   const [selectedSheets, setSelectedSheets] = useState<string[]>(() => s?.selectedSheets ?? []);
   const [activePreviewSheet, setActivePreviewSheet] = useState<string>(
@@ -276,8 +276,8 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({
     }
     const controller = new AbortController();
     setIsExtractingTables(true);
-    void import('../../services/conversion/pdfToExcel').then(module =>
-      module.extractTablesFromPdf(excelFile, { conversionMode: excelConversionMode, ocrLanguage, signal: controller.signal })
+    void import('../../engine/kloudpdf').then(module =>
+      module.extractTablesWithKloudPdfEngine(excelFile, { conversionMode: excelConversionMode, ocrLanguage, signal: controller.signal })
     ).then(result => {
       if (controller.signal.aborted) return;
       setExtractedTables(result.tables);
@@ -426,7 +426,7 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({
   const interactiveCanvasRef = useRef<HTMLCanvasElement>(null);
   const hasHydratedWorkspaceRef = useRef(false);
   const excelTableHtmlFnRef = useRef<
-    ((wb: XLSX.WorkBook, sheetName: string, fitToWidth: boolean) => string) | null
+    ((wb: ParsedWorkbook, sheetName: string, fitToWidth: boolean) => string) | null
   >(null);
 
   // Restore saved files from IndexedDB on mount

@@ -1,5 +1,5 @@
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
-import * as XLSX from 'xlsx';
+import ExcelJS from 'exceljs';
 import { extractTablesFromPdf, exportTablesToSpreadsheet } from '../services/conversion/pdfToExcel';
 import {
   extractCanonicalTablesFromPdf,
@@ -770,8 +770,9 @@ export async function runBenchmark() {
 
     try {
       const xlsx = exportTablesToSpreadsheet(res.tables, 'xlsx', `${tc.id}.pdf`, 'one-sheet');
-      const wb = XLSX.read(await xlsx.blob.arrayBuffer(), { type: 'array' });
-      if (wb.SheetNames.length > 0) validWorkbooks++;
+      const wb = new ExcelJS.Workbook();
+      await wb.xlsx.load(await xlsx.blob.arrayBuffer());
+      if (wb.worksheets.length > 0) validWorkbooks++;
     } catch {
       // invalid or empty workbook
     }
@@ -825,8 +826,9 @@ export async function runBenchmark() {
 
     try {
       const xlsx = exportCanonicalTablesToSpreadsheet(res.tables, 'xlsx', `${tc.id}.pdf`, 'one-sheet');
-      const wb = XLSX.read(await xlsx.blob.arrayBuffer(), { type: 'array' });
-      if (wb.SheetNames.length > 0) v2Valid++;
+      const wb = new ExcelJS.Workbook();
+      await wb.xlsx.load(await xlsx.blob.arrayBuffer());
+      if (wb.worksheets.length > 0) v2Valid++;
     } catch {
       // invalid workbook
     }

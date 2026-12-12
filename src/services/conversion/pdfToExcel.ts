@@ -1,16 +1,16 @@
 /**
  * KloudPDF — Client-Side PDF Table Extractor (PDF to Excel XLSX & CSV)
  * Uses PDF.js viewport-transformed coordinate clustering + graphical grid-line detection
- * + Tesseract.js OCR fallback for scanned tables + typed SheetJS (`xlsx`) output.
+ * + Tesseract.js OCR fallback for scanned tables + pure-TS synchronous OOXML output.
  */
 
-import * as XLSX from 'xlsx';
 import * as pdfjsLib from 'pdfjs-dist';
 import { loadPdfDocument } from '../pdf/render';
 import { runOcrOnPdf } from '../pdf/ocr';
 import { inferBoundaries, placeCells, type TableGeometry, type TableSpan } from './tableGeometry';
 import { readRules, columnRules } from './tableRules';
 import { toBlob } from '../../utils/file';
+import { writeSyncXlsxWorkbook, type SyncXlsxCell, type SyncXlsxSheet } from './ooxmlSyncWriter';
 
 export type ExcelConversionMode = 'auto' | 'no-ocr' | 'ocr';
 export type ExcelWorksheetLayout = 'multiple-sheets' | 'one-sheet';
@@ -281,13 +281,13 @@ export async function extractTablesFromPdf(
  * Converts a raw cell string into a typed SheetJS cell (preserving leading zeros,
  * large IDs, financial precision, currency, percentages, and preventing formula injection).
  */
-function toTypedExcelCell(raw: string): XLSX.CellObject {
+function toTypedExcelCell(raw: string): SyncXlsxCell {
   const trimmed = (raw || '').trim();
-  if (!trimmed) return { t: 's', v: '' };
+  if (!trimmed) return { type: 's', value: '' };
 
   // Preserve leading zeros (e.g., "00123") and large account/ID numbers (>15 digits) as text
   if (/^0\d+$/.test(trimmed) || /^\d{15,}$/.test(trimmed)) {
-    return { t: 's', v: trimmed };
+    return { type: 's', value: trimmed, numFmt: '@' };
   }
 
   // Percentage (e.g., "18.5%", "-4.2%")
@@ -295,7 +295,7 @@ function toTypedExcelCell(raw: string): XLSX.CellObject {
   if (pctMatch) {
     const num = Number(pctMatch[1]!.replace(/,/g, ''));
     if (Number.isFinite(num)) {
-      return { t: 'n', v: num / 100, z: '0.00%' };
+      return { type: 'n', value: num / 100, numFmt: '0.00%' };
     }
   }
 
@@ -308,33 +308,38 @@ function toTypedExcelCell(raw: string): XLSX.CellObject {
     if (Number.isFinite(numeric)) {
       const symbol = match[2];
       const signed = accounting || match[1] === '-' ? -numeric : numeric;
-      const z = symbol ? `"${symbol}"#,##0.00` : /[.,]/.test(amount) ? '#,##0.00' : undefined;
-      return { t: 'n', v: signed, z };
+      const numFmt = symbol ? `"${symbol}"#,##0.00` : /[.,]/.test(amount) ? '#,##0.00' : undefined;
+      return { type: 'n', value: signed, numFmt };
     }
   }
 
   // Prevent spreadsheet formula injection on non-numeric strings
   const safeStr = /^[=+\-@]/.test(trimmed) ? `'${trimmed}` : trimmed;
-  return { t: 's', v: safeStr };
+  return { type: 's', value: safeStr };
 }
 
-function buildTypedWorksheet(groups: string[][][]): XLSX.WorkSheet {
-  const rows = groups.flatMap((group, i) => i ? [[], ...group] : group);
-  const typedAoa = groups.flatMap((group, i) => {
-    const identifiers = (group[0] ?? []).map(label =>
-      /^(?:roll(?:\s*(?:no\.?|number))?|ref(?:erence)?(?:\s*(?:no\.?|number))?|acct no|account (?:no|number)|hsn|gstin|sku|id)$/i.test(label.trim()));
-    const data = group.map(row => row.map((cell, c): XLSX.CellObject | undefined => {
-      if (!cell.trim()) return undefined;
-      if (identifiers[c] && /^\d+$/.test(cell.trim())) return { t: 's', v: cell.trim() };
-      return toTypedExcelCell(cell);
-    }));
+function buildTypedWorksheet(name: string, groups: string[][][]): SyncXlsxSheet {
+  const rows = groups.flatMap((group, i) => (i ? [[], ...group] : group));
+  const typedRows: (SyncXlsxCell | undefined)[][] = groups.flatMap((group, i) => {
+    const identifiers = (group[0] ?? []).map((label) =>
+      /^(?:roll(?:\s*(?:no\.?|number))?|ref(?:erence)?(?:\s*(?:no\.?|number))?|acct no|account (?:no|number)|hsn|gstin|sku|id)$/i.test(
+        label.trim()
+      )
+    );
+    const data = group.map((row) =>
+      row.map((cell, c): SyncXlsxCell | undefined => {
+        if (!cell.trim()) return undefined;
+        if (identifiers[c] && /^\d+$/.test(cell.trim())) {
+          return { type: 's', value: cell.trim(), numFmt: '@' };
+        }
+        return toTypedExcelCell(cell);
+      })
+    );
     return i ? [[], ...data] : data;
   });
-  const ws = XLSX.utils.aoa_to_sheet(typedAoa);
 
-  // Auto-fit column widths and row heights
   const maxCols = rows.reduce((m, r) => Math.max(m, r.length), 0);
-  const colWidths: XLSX.ColInfo[] = [];
+  const colWidths: number[] = [];
   for (let c = 0; c < maxCols; c++) {
     let maxLen = 10;
     for (const r of rows) {
@@ -342,20 +347,20 @@ function buildTypedWorksheet(groups: string[][][]): XLSX.WorkSheet {
       const longestLine = val.split('\n').reduce((lm, line) => Math.max(lm, line.length), 0);
       maxLen = Math.max(maxLen, Math.min(48, longestLine + 3));
     }
-    colWidths.push({ wch: maxLen });
+    colWidths.push(maxLen);
   }
-  ws['!cols'] = colWidths;
 
-  ws['!rows'] = rows.map((r) => {
-    const lineCount = r.reduce((m, c) => Math.max(m, (c || '').split('\n').length), 1);
-    return { hpt: Math.max(18, lineCount * 15) };
-  });
+  return { name, rows: typedRows, colWidths };
+}
 
-  return ws;
+function escapeCsvCellValue(val: string): string {
+  const isNumeric = toTypedExcelCell(val).type === 'n';
+  const safe = !isNumeric && /^[=+@\-\t\r]/.test(val.trimStart()) ? `'${val}` : val;
+  return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }
 
 /**
- * Exports inspected/edited tables to an Excel (.xlsx) or CSV (.csv) Blob using SheetJS.
+ * Exports inspected/edited tables to an Excel (.xlsx) or CSV (.csv) Blob synchronously (zero SheetJS).
  */
 export function exportTablesToSpreadsheet(
   tables: ExtractedPdfTable[],
@@ -375,47 +380,60 @@ export function exportTablesToSpreadsheet(
     if (!table.rows.length) continue;
     const header = table.rows[0]!;
     const oldHeader = previous?.rows[0];
-    const positions = table.geometry, oldPositions = previous?.geometry;
+    const positions = table.geometry,
+      oldPositions = previous?.geometry;
     const headerSpans = positions?.lines[0] ?? [];
     const oldSpans = oldPositions?.lines[0] ?? [];
-    const aligned = !positions || !oldPositions || (headerSpans.length === oldSpans.length &&
-      headerSpans.every((span, c) => Math.abs(span.x / positions.pageWidth -
-        oldSpans[c]!.x / oldPositions.pageWidth) < 0.025));
-    const continues = previous && table.pageNumber === previous.pageNumber + 1 && aligned &&
-      header.some(value => /\p{L}/u.test(value)) && oldHeader?.length === header.length &&
+    const aligned =
+      !positions ||
+      !oldPositions ||
+      (headerSpans.length === oldSpans.length &&
+        headerSpans.every(
+          (span, c) =>
+            Math.abs(span.x / positions.pageWidth - oldSpans[c]!.x / oldPositions.pageWidth) < 0.025
+        ));
+    const continues =
+      previous &&
+      table.pageNumber === previous.pageNumber + 1 &&
+      aligned &&
+      header.some((value) => /\p{L}/u.test(value)) &&
+      oldHeader?.length === header.length &&
       header.every((value, c) => value.trim().toLowerCase() === oldHeader[c]!.trim().toLowerCase());
     if (continues) groups[groups.length - 1]!.rows.push(...table.rows.slice(1));
     else groups.push({ title: table.title, rows: [...table.rows] });
     previous = table;
   }
   if (!groups.length) throw new Error('No tables available to export.');
-  const combined = () => groups.flatMap((group, i) => i ? [[], ...group.rows] : group.rows);
+  const combined = () => groups.flatMap((group, i) => (i ? [[], ...group.rows] : group.rows));
   if (format === 'csv') {
-    const safe = combined().map(row => row.map(value =>
-      /^[=+@\-\t\r]/.test(value.trimStart()) && toTypedExcelCell(value).t !== 'n' ? "'" + value : value));
-    const csv = XLSX.utils.sheet_to_csv(XLSX.utils.aoa_to_sheet(safe));
-    return { blob: toBlob(new TextEncoder().encode(csv), 'text/csv;charset=utf-8'),
-      filename: `${cleanBase}_tables.csv` };
+    const csv = combined()
+      .map((row) => row.map((v) => escapeCsvCellValue(v)).join(','))
+      .join('\r\n');
+    return {
+      blob: toBlob(new TextEncoder().encode(csv), 'text/csv;charset=utf-8'),
+      filename: `${cleanBase}_tables.csv`,
+    };
   }
 
-  const workbook = XLSX.utils.book_new();
+  const sheets: SyncXlsxSheet[] = [];
   if (layout === 'one-sheet') {
-    XLSX.utils.book_append_sheet(workbook, buildTypedWorksheet(groups.map(group => group.rows)), 'Combined_Tables');
+    sheets.push(buildTypedWorksheet('Combined_Tables', groups.map((group) => group.rows)));
   } else {
     const used = new Set<string>();
     for (const group of groups) {
       const base = group.title.replace(/[\\/*?:[\]]/g, '').slice(0, 27) || 'Table';
-      let name = base, n = 1;
+      let name = base,
+        n = 1;
       while (used.has(name.toLowerCase())) name = base.slice(0, 31 - String(n).length - 1) + '_' + n++;
       used.add(name.toLowerCase());
-      XLSX.utils.book_append_sheet(workbook, buildTypedWorksheet([group.rows]), name);
+      sheets.push(buildTypedWorksheet(name, [group.rows]));
     }
   }
 
-  const outBytes = XLSX.write(workbook, { bookType: 'xlsx', type: 'array' }) as ArrayBuffer;
+  const outBytes = writeSyncXlsxWorkbook(sheets);
   return {
     blob: toBlob(
-      new Uint8Array(outBytes),
+      outBytes,
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
     ),
     filename: `${cleanBase}_tables.xlsx`,

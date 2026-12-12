@@ -2,17 +2,20 @@ import * as pdfjsLib from 'pdfjs-dist';
 
 // Configure PDF.js worker with .js extension for universal MIME type support across all hosts & devices
 const configureWorkerSrc = () => {
-  if (typeof window !== 'undefined') {
+  const isNode = Boolean(
+    (globalThis as { process?: { versions?: { node?: string } } }).process?.versions?.node
+  );
+  if (!isNode && typeof globalThis !== 'undefined' && globalThis.location?.href) {
     try {
       const base = import.meta.env.BASE_URL || '/';
       const normalizedBase = base.endsWith('/') ? base : `${base}/`;
-      return new URL(`${normalizedBase}pdf.worker.min.js`, window.location.href).href;
+      return new URL(`${normalizedBase}pdf.worker.min.js`, globalThis.location.origin).href;
     } catch {
       return '/pdf.worker.min.js';
     }
   }
   try {
-    const proc = (globalThis as any).process;
+    const proc = (globalThis as { process?: { cwd?: () => string } }).process;
     const cwd = proc && typeof proc.cwd === 'function' ? proc.cwd() : '/';
     return new URL('./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs', 'file://' + cwd + '/').href;
   } catch {
