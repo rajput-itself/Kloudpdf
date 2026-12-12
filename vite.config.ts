@@ -29,6 +29,7 @@ function resolveBuildVersionInfo() {
     commitSha,
     buildId,
     buildTimestamp: now.toISOString(),
+    engineV3Enabled: true,
   };
 }
 
@@ -157,7 +158,6 @@ export default defineConfig({
           'lucide-icons': ['lucide-react'],
           'ocr-engine': ['tesseract.js'],
           'office-word': ['docx', 'docx-preview'],
-          'office-excel': ['xlsx'],
           'office-exceljs': ['exceljs'],
           'office-pptx': ['pptxgenjs'],
           'dom-capture': ['html2canvas', 'dompurify'],

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PDFDocument, StandardFonts, degrees } from 'pdf-lib';
-import * as XLSX from 'xlsx';
+import ExcelJS from 'exceljs';
 import { extractTablesFromPdf, exportTablesToSpreadsheet } from '../services/conversion/pdfToExcel';
 import { editGeometryCell, placeCells } from '../services/conversion/tableGeometry';
 import { checkTableRows } from '../services/conversion/tableChecks';
@@ -50,11 +50,21 @@ for (const [name, fixture] of Object.entries(cases)) {
       assert.equal(tables.length, 2);
       for (const output of ['one-sheet','multiple-sheets'] as const) {
         const result = exportTablesToSpreadsheet(tables, 'xlsx', file.name, output);
-        const wb = XLSX.read(await result.blob.arrayBuffer());
-        assert.equal(wb.SheetNames.length,1);
-        const sheet = wb.Sheets[wb.SheetNames[0]!]!;
-        const rows = XLSX.utils.sheet_to_json(sheet,{ header:1, defval:null, raw:true });
-        assert.deepEqual(rows, [fixture.headers,...fixture.values]);
+        const wb = new ExcelJS.Workbook();
+        await wb.xlsx.load(await result.blob.arrayBuffer());
+        assert.equal(wb.worksheets.length, 1);
+        const sheet = wb.worksheets[0]!;
+        const rows: Value[][] = [];
+        for (let r = 1; r <= sheet.rowCount; r++) {
+          const row = sheet.getRow(r);
+          rows.push(
+            Array.from({ length: sheet.columnCount }, (_, c) => {
+              const v = row.getCell(c + 1).value;
+              return v === undefined || v === '' ? null : (v as Value);
+            })
+          );
+        }
+        assert.deepEqual(rows, [fixture.headers, ...fixture.values]);
       }
     });
   }
@@ -69,10 +79,12 @@ test('manual divider and cell corrections reach XLSX; inconsistencies remain vis
   const geometry = editGeometryCell(moved,1,1,'₹1,23,456.78');
   const table = {id:'p1',title:'Summary',pageNumber:1,source:'vector-text' as const,geometry,...placeCells(geometry)};
   const { blob } = exportTablesToSpreadsheet([table], 'xlsx', 'review');
-  const sheet = XLSX.read(await blob.arrayBuffer(),{cellNF:true}).Sheets.Summary!;
-  assert.equal(sheet.B2.v,123456.78);
-  assert.match(sheet.B2.z,/₹/);
-  assert.equal(sheet.A2.v,'001');
+  const wb2 = new ExcelJS.Workbook();
+  await wb2.xlsx.load(await blob.arrayBuffer());
+  const sheet = wb2.getWorksheet('Summary')!;
+  assert.equal(sheet.getCell('B2').value, 123456.78);
+  assert.match(String(sheet.getCell('B2').numFmt ?? ''), /₹/);
+  assert.equal(sheet.getCell('A2').value, '001');
   assert.equal(checkTableRows([['Debit','Credit','Balance'],['','','100'],['','10','120']]).has(2),true);
   assert.equal(checkTableRows([['Taxable','CGST','SGST','Total'],['100','9','9','118']]).size,0);
 });

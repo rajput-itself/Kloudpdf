@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { PDFDocument } from 'pdf-lib';
-import * as XLSX from 'xlsx';
+import ExcelJS from 'exceljs';
 import { readDownloadBytes } from './helpers/pdfFixtures';
 
 test('review a table, correct a reference, and download the corrected workbook', async ({ page }) => {
@@ -23,9 +23,20 @@ test('review a table, correct a reference, and download the corrected workbook',
   await page.getByRole('button',{name:'Export Spreadsheet'}).click();
   const download = page.waitForEvent('download');
   await page.getByRole('button',{name:'Download Excel workbook'}).click();
-  const workbook = XLSX.read(await readDownloadBytes(await download));
-  const sheet = workbook.Sheets[workbook.SheetNames[0]!]!;
-  expect(XLSX.utils.sheet_to_json(sheet,{header:1,defval:null})).toEqual([
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(await readDownloadBytes(await download));
+  const sheet = wb.worksheets[0]!;
+  const extractedRows: (string | number | null)[][] = [];
+  for (let r = 1; r <= sheet.rowCount; r++) {
+    const row = sheet.getRow(r);
+    extractedRows.push(
+      Array.from({ length: sheet.columnCount }, (_, c) => {
+        const v = row.getCell(c + 1).value;
+        return v === undefined || v === '' ? null : (v as string | number | null);
+      })
+    );
+  }
+  expect(extractedRows).toEqual([
     rows[0],['000129',null,125],['000128',80,null],
   ]);
   expect(submissions).toEqual([]);

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
 import JSZip from 'jszip';
-import * as XLSX from 'xlsx';
+import ExcelJS from 'exceljs';
 import { convertPdfToWord } from '../services/conversion/pdfToWord';
 import { extractTablesFromPdf, exportTablesToSpreadsheet } from '../services/conversion/pdfToExcel';
 import { convertPdfToPptx } from '../services/conversion/pdfToPptx';
@@ -79,8 +79,9 @@ describe('Phase 6: Advanced Conversions & Security Validation', () => {
 
     const xlsxOut = exportTablesToSpreadsheet(extracted.tables, 'xlsx', 'invoice.pdf');
     assert.strictEqual(xlsxOut.filename, 'invoice_tables.xlsx');
-    const wb = XLSX.read(await xlsxOut.blob.arrayBuffer(), { type: 'array' });
-    assert.ok(wb.SheetNames.length >= 1);
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(await xlsxOut.blob.arrayBuffer());
+    assert.ok(wb.worksheets.length >= 1);
 
     const csvOut = exportTablesToSpreadsheet(extracted.tables, 'csv', 'invoice.pdf');
     const csvText = await csvOut.blob.text();
@@ -113,23 +114,24 @@ describe('Phase 6: Advanced Conversions & Security Validation', () => {
     ];
 
     const xlsxOut = exportTablesToSpreadsheet(tables, 'xlsx', 'statement.pdf', 'one-sheet');
-    const wb = XLSX.read(await xlsxOut.blob.arrayBuffer(), { type: 'array' });
-    assert.strictEqual(wb.SheetNames.length, 1);
-    const sheet = wb.Sheets[wb.SheetNames[0]!]!;
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(await xlsxOut.blob.arrayBuffer());
+    assert.strictEqual(wb.worksheets.length, 1);
+    const sheet = wb.worksheets[0]!;
     // Repeated header from page 2 should be deduplicated, leaving 3 rows total
-    assert.strictEqual(sheet['A2']?.t, 's');
-    assert.strictEqual(sheet['A2']?.v, '001234');
-    assert.strictEqual(sheet['B2']?.t, 'n');
-    assert.strictEqual(sheet['B2']?.v, 1250.5);
-    assert.strictEqual(sheet['C2']?.t, 'n');
-    assert.ok(Math.abs((sheet['C2']?.v as number) - 0.18) < 1e-6);
-    assert.strictEqual(sheet['D2']?.t, 's');
-    assert.strictEqual(sheet['D2']?.v, "'=CMD|calc");
+    assert.strictEqual(typeof sheet.getCell('A2').value, 'string');
+    assert.strictEqual(sheet.getCell('A2').value, '001234');
+    assert.strictEqual(typeof sheet.getCell('B2').value, 'number');
+    assert.strictEqual(sheet.getCell('B2').value, 1250.5);
+    assert.strictEqual(typeof sheet.getCell('C2').value, 'number');
+    assert.ok(Math.abs((sheet.getCell('C2').value as number) - 0.18) < 1e-6);
+    assert.strictEqual(typeof sheet.getCell('D2').value, 'string');
+    assert.strictEqual(sheet.getCell('D2').value, "'=CMD|calc");
     // Row 3 is page 2 data row (header was deduplicated)
-    assert.strictEqual(sheet['A3']?.v, '005678');
-    assert.strictEqual(sheet['B3']?.t, 'n');
-    assert.strictEqual(sheet['B3']?.v, -200);
-    assert.strictEqual(sheet['D3']?.v, "'+SUM(A1:A2)");
+    assert.strictEqual(sheet.getCell('A3').value, '005678');
+    assert.strictEqual(typeof sheet.getCell('B3').value, 'number');
+    assert.strictEqual(sheet.getCell('B3').value, -200);
+    assert.strictEqual(sheet.getCell('D3').value, "'+SUM(A1:A2)");
   });
 
   test('PDF to Excel handles rotated (90deg) pages and wrapped multi-line cells', async () => {

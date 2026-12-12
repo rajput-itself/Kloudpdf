@@ -19,41 +19,35 @@ PDF ArrayBuffer (transferable)
 
 ## Rollback & Feature Flag
 
-By default, KloudPDF Engine v3 is enabled (`isKloudPdfEngineEnabled() === true`) and automatically falls back safely to legacy `src/services/conversion/pdfToExcel.ts` if an unexpected non-abort failure occurs or if zero tables are detected in digital/auto mode where legacy extracts rows.
+By default, KloudPDF Engine v3 is enabled (`isKloudPdfEngineEnabled() === true`) and automatically falls back safely to legacy `src/services/conversion/pdfToExcel.ts` if an unexpected non-abort worker/runtime failure occurs (re-reading the `File` if the transferable `ArrayBuffer` was already detached). Explicit cancellation (`CANCELLED`), corrupted PDFs (`INVALID_INPUT`), and encrypted PDFs (`PASSWORD_PROTECTED`) fail cleanly without triggering fallback.
 
-To force immediate rollback to legacy `pdfToExcel.ts` at runtime without redeploying:
-
+Static-hosting & runtime rollback mechanisms:
+1. **Static Host Global Kill Switch**: Set `"engineV3Enabled": false` in deployed `/version.json` (fetched with `cache: 'no-store'` by `syncStaticEngineRollbackFlag()`).
+2. **URL Query Override**: Append `?kloudpdfEngine=legacy` (or `?kloudpdfEngine=v3`).
+3. **Runtime / LocalStorage Toggle**:
 ```ts
 import { setKloudPdfEngineEnabled } from './src/engine/kloudpdf';
-setKloudPdfEngineEnabled(false);
+setKloudPdfEngineEnabled(false); // or localStorage.setItem('kloudpdf_engine_v3_enabled', 'false')
 ```
 
-Or in browser DevTools console:
-
-```js
-localStorage.setItem('kloudpdf_engine_v3_enabled', 'false');
-```
-
-To restore v3:
-
-```js
-localStorage.setItem('kloudpdf_engine_v3_enabled', 'true');
-```
-
-## Measured Build & 105-Document Benchmark (`feature/kloudpdf-engine`)
+## Measured Build & Benchmarks (`feature/kloudpdf-engine`)
 
 ### Production Bundle & Lazy Chunk Sizes (`npm run build`)
-- Main entry (`dist/assets/index-*.js`): `53.22 kB` (`15.92 kB` gzip)
-- Engine runtime (`dist/assets/kloudpdf-*.js`): `30.31 kB` (`12.15 kB` gzip)
-- Dedicated Web Worker (`dist/assets/kloudPdfWorker-*.js`): `357.73 kB`
+- Main entry (`dist/assets/index-*.js`): `53.24 kB` (`15.93 kB` gzip)
+- Engine runtime (`dist/assets/kloudpdf-*.js`): `30.77 kB` (`12.33 kB` gzip)
+- Dedicated Web Worker (`dist/assets/kloudPdfWorker-*.js`): `357.77 kB`
 - Lazy XLSX writer/reader (`dist/assets/office-exceljs-*.js`): `939.47 kB` (`269.57 kB` gzip) — loaded only when `.xlsx` export/import runs
+- Removed SheetJS `xlsx@0.18.5` chunk (`office-excel`): `-429.48 kB` (`0` bytes shipped)
 
-### 105-Document Benchmark (`src/tests/kloudpdfBenchmark100.ts`)
-- **KloudPDF Engine v3**: `1424/1428` cells (`99.7%`), `105/105` exact structures (`100%`), `105/105` valid ExcelJS `.xlsx` workbooks (`850ms` total)
-- **Legacy `pdfToExcel.ts` v1**: `1220/1428` cells (`85.4%`), `65/105` exact structures (`61.9%`), `105/105` valid SheetJS workbooks (`850ms` total)
+### 105-Document Core Benchmark (`src/tests/kloudpdfBenchmark100.ts`, isolated timings)
+- **KloudPDF Engine v3**: `1424/1428` cells (`99.7%`), `105/105` exact structures (`100%`), `105/105` valid ExcelJS `.xlsx` workbooks (`total=373ms`: extract `147ms`, export `226ms`, cold `55.1ms`, warm avg `3.06ms/doc`, heap `47.5 MB`)
+- **Legacy `pdfToExcel.ts` v1**: `1220/1428` cells (`85.4%`), `65/105` exact structures (`61.9%`), `105/105` valid OOXML workbooks (`total=107ms`: extract `99ms`, export `8ms`, cold `4.4ms`, warm avg `0.99ms/doc`)
+
+### 100-Document Independent Validation (`src/tests/kloudpdfIndependent100.ts`)
+- Digital/Mixed cells: `1730/1730` (`100.0%`), Scanned classification: `10/10`, Mixed classification: `10/10`, Valid ExcelJS workbooks: `90/90`, Formula-injection protections: `10/10`, Devanagari Unicode XLSX: `PASS` (`cold=44.9ms`, `warmAvg=1.47ms/doc`, `totalExport=209ms`, heap `43.1 MB`)
 
 ## Known Limitations
 
-1. Scanned-PDF table reconstruction relies on Tesseract.js line/word bounding boxes without a standalone neural table-former ONNX model (kept compact and zero-model-download by default).
-2. `npm run test:pdf-excel-ocr` requires `TEST_OCR_MODELS` pointing to a local directory with `eng.traineddata`.
-3. Binary legacy `.xls` parsing in `excelToPdf.ts` still uses lazy-loaded `xlsx@0.18.5` with a 25 MB / 10,000-row cap until replaced by a dedicated BIFF8 parser.
+1. Scanned-PDF table reconstruction relies on Tesseract.js line/word bounding boxes without a standalone neural table-former ONNX model.
+2. `npm run test:pdf-excel-ocr` requires `TEST_OCR_MODELS` pointing to a local directory containing `eng.traineddata` (not bundled in git).
+3. Local Playwright headless browser verification executed on Desktop Chrome (`1280x800`) and Mobile Pixel 7 Chromium; Safari/WebKit, Firefox, Edge, and physical iOS/Android hardware require CI/device-farm runners.

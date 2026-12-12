@@ -1,6 +1,5 @@
 import { PDFDocument, StandardFonts, degrees, rgb } from 'pdf-lib';
 import ExcelJS from 'exceljs';
-import * as XLSX from 'xlsx';
 import {
   extractTablesWithKloudPdfEngine,
   exportSpreadsheetWithKloudPdfEngine,
@@ -381,28 +380,37 @@ async function runBenchmark() {
   let v3Total = 0;
   let v3ValidWorkbooks = 0;
   let v3StructureExact = 0;
-  const v3Start = performance.now();
+  let v3ExtractMs = 0;
+  let v3ExportMs = 0;
+  let v3ColdMs = 0;
 
   let legMatched = 0;
   let legTotal = 0;
   let legValidWorkbooks = 0;
   let legStructureExact = 0;
-  const legStart = performance.now();
+  let legExtractMs = 0;
+  let legExportMs = 0;
+  let legColdMs = 0;
 
   const perCategory: Record<string, { docs: number; v3Ok: number; legOk: number }> = {};
 
-  for (const c of corpus) {
+  for (let idx = 0; idx < corpus.length; idx++) {
+    const c = corpus[idx]!;
     const pdfBytes = await c.buildPdf();
     const file = new File([pdfBytes], `${c.id}.pdf`, { type: 'application/pdf' });
 
     perCategory[c.category] ??= { docs: 0, v3Ok: 0, legOk: 0 };
     perCategory[c.category]!.docs++;
 
-    // KloudPDF Engine v3
+    // KloudPDF Engine v3 (isolated timing)
+    const tV3Extract0 = performance.now();
     const v3Res = await extractTablesWithKloudPdfEngine(file, {
       conversionMode: 'no-ocr',
       useWorker: false,
     });
+    const tV3Extract = performance.now() - tV3Extract0;
+    v3ExtractMs += tV3Extract;
+
     const v3Rows = v3Res.tables[0]?.rows ?? [];
     const s3 = scoreRows(c.expectedRows, v3Rows);
     v3Matched += s3.matched;
@@ -414,7 +422,12 @@ async function runBenchmark() {
       perCategory[c.category]!.v3Ok++;
     }
     if (v3Res.tables.length > 0) {
+      const tV3Exp0 = performance.now();
       const exported = await exportSpreadsheetWithKloudPdfEngine(v3Res.tables, 'xlsx', c.id);
+      const tV3Exp = performance.now() - tV3Exp0;
+      v3ExportMs += tV3Exp;
+      if (idx === 0) v3ColdMs = Math.round((tV3Extract + tV3Exp) * 10) / 10;
+
       const wb = new ExcelJS.Workbook();
       await wb.xlsx.load(await exported.blob.arrayBuffer());
       if (wb.worksheets.length > 0 && wb.worksheets[0]!.rowCount >= c.expectedRows.length) {
@@ -422,8 +435,12 @@ async function runBenchmark() {
       }
     }
 
-    // Legacy pdfToExcel.ts v1
+    // Legacy pdfToExcel.ts v1 (isolated timing)
+    const tLegExt0 = performance.now();
     const legRes = await extractTablesFromPdf(file, { conversionMode: 'no-ocr' });
+    const tLegExt = performance.now() - tLegExt0;
+    legExtractMs += tLegExt;
+
     const legRows = legRes.tables[0]?.rows ?? [];
     const s1 = scoreRows(c.expectedRows, legRows);
     legMatched += s1.matched;
@@ -435,24 +452,38 @@ async function runBenchmark() {
       perCategory[c.category]!.legOk++;
     }
     if (legRes.tables.length > 0) {
+      const tLegExp0 = performance.now();
       const legExp = exportTablesToSpreadsheet(legRes.tables, 'xlsx', c.id);
-      const wb1 = XLSX.read(await legExp.blob.arrayBuffer(), { type: 'array' });
-      if (wb1.SheetNames.length > 0) {
+      const tLegExp = performance.now() - tLegExp0;
+      legExportMs += tLegExp;
+      if (idx === 0) legColdMs = Math.round((tLegExt + tLegExp) * 10) / 10;
+
+      const wb1 = new ExcelJS.Workbook();
+      await wb1.xlsx.load(await legExp.blob.arrayBuffer());
+      if (wb1.worksheets.length > 0) {
         legValidWorkbooks++;
       }
     }
   }
 
-  const v3Ms = Math.round(performance.now() - v3Start);
-  const legMs = Math.round(performance.now() - legStart);
+  const v3Ms = Math.round(v3ExtractMs + v3ExportMs);
+  const legMs = Math.round(legExtractMs + legExportMs);
+  const v3WarmAvgMs = Number(((v3Ms - v3ColdMs) / Math.max(1, corpus.length - 1)).toFixed(2));
+  const legWarmAvgMs = Number(((legMs - legColdMs) / Math.max(1, corpus.length - 1)).toFixed(2));
   const heapMb = Number((process.memoryUsage().heapUsed / (1024 * 1024)).toFixed(1));
 
   console.log('=== KloudPDF 105-Document Benchmark Summary ===');
   console.log(
-    `KloudPDF Engine v3 : ${v3Matched}/${v3Total} cells (${((v3Matched / v3Total) * 100).toFixed(1)}%) | Exact structures: ${v3StructureExact}/${corpus.length} | Valid ExcelJS Workbooks: ${v3ValidWorkbooks}/${corpus.length} | Elapsed: ${v3Ms}ms`
+    `KloudPDF Engine v3 : ${v3Matched}/${v3Total} cells (${((v3Matched / v3Total) * 100).toFixed(1)}%) | Exact structures: ${v3StructureExact}/${corpus.length} | Valid ExcelJS Workbooks: ${v3ValidWorkbooks}/${corpus.length}`
   );
   console.log(
-    `Legacy pdfToExcel v1: ${legMatched}/${legTotal} cells (${((legMatched / legTotal) * 100).toFixed(1)}%) | Exact structures: ${legStructureExact}/${corpus.length} | Valid SheetJS Workbooks: ${legValidWorkbooks}/${corpus.length} | Elapsed: ${legMs}ms`
+    `  Timing v3        : total=${v3Ms}ms (extract=${Math.round(v3ExtractMs)}ms, export=${Math.round(v3ExportMs)}ms, cold=${v3ColdMs}ms, warmAvg=${v3WarmAvgMs}ms/doc)`
+  );
+  console.log(
+    `Legacy pdfToExcel v1: ${legMatched}/${legTotal} cells (${((legMatched / legTotal) * 100).toFixed(1)}%) | Exact structures: ${legStructureExact}/${corpus.length} | Valid OOXML Workbooks: ${legValidWorkbooks}/${corpus.length}`
+  );
+  console.log(
+    `  Timing legacy    : total=${legMs}ms (extract=${Math.round(legExtractMs)}ms, export=${Math.round(legExportMs)}ms, cold=${legColdMs}ms, warmAvg=${legWarmAvgMs}ms/doc)`
   );
   console.log(`Node Process Heap Used: ${heapMb} MB\n`);
   console.log('Per-Category Exact Document Matches:');

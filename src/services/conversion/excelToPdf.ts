@@ -2,6 +2,7 @@ import { PDFDocument, PageSizes } from 'pdf-lib';
 import { toBlob } from '../../utils/file';
 import { escapeHtml, sanitizeHtmlStrict } from '../../utils/fileSecurity';
 import { appendCanvasSlicesToPdf, captureOffscreenDom } from './domToPdfPipeline';
+import { parseLegacyXlsWorkbook } from './xlsBinaryParser';
 
 const MAX_PARSED_ROWS_PER_SHEET = 10000;
 const MAX_PARSED_COLS_PER_ROW = 256;
@@ -146,37 +147,12 @@ export async function parseExcelWorkbook(file: File): Promise<ExcelWorkbookInfo>
     return { sheetNames, workbook: { sheetNames, sheets } };
   }
 
-  // Legacy binary .xls fallback only: strictly bounded to reduce DoS / ReDoS / prototype-pollution exposure
+  // Legacy binary .xls fallback via bounded pure-TS OLE2/BIFF8 parser (zero SheetJS dependency)
   if (buffer.byteLength > MAX_LEGACY_XLS_BYTES) {
     throw new Error('Legacy .xls file exceeds the 25 MB client safety limit. Please save as .xlsx first.');
   }
-  const XLSX = await import('xlsx');
-  const wb = XLSX.read(buffer, {
-    type: 'array',
-    cellDates: true,
-    bookVBA: false,
-    sheetRows: MAX_PARSED_ROWS_PER_SHEET,
-  });
-
-  for (const rawName of wb.SheetNames) {
-    if (rawName === '__proto__' || rawName === 'constructor' || rawName === 'prototype') continue;
-    const sheet = wb.Sheets[rawName];
-    if (!sheet) continue;
-    const rawMatrix = XLSX.utils.sheet_to_json<unknown[]>(sheet, {
-      header: 1,
-      defval: '',
-      raw: false,
-    });
-    const rows = rawMatrix.slice(0, MAX_PARSED_ROWS_PER_SHEET).map((row) =>
-      Array.isArray(row)
-        ? row.slice(0, MAX_PARSED_COLS_PER_ROW).map((cell) => formatExcelJsCellValue(cell))
-        : []
-    );
-    sheetNames.push(rawName);
-    sheets[rawName] = { name: rawName, rows };
-  }
-
-  return { sheetNames, workbook: { sheetNames, sheets } };
+  const parsedXls = parseLegacyXlsWorkbook(buffer);
+  return { sheetNames: parsedXls.sheetNames, workbook: parsedXls };
 }
 
 /**

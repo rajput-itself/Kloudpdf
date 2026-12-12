@@ -13,6 +13,7 @@ import {
 import { KloudPdfEngineError } from '../engine/kloudpdf/core/errors';
 import { parseTypedCellValue, isIdentifierColumnHeader } from '../engine/kloudpdf/types/dataTypeRecognizer';
 import { classifyPage } from '../engine/kloudpdf/analysis/classifier';
+import { syncStaticEngineRollbackFlag } from '../engine/kloudpdf/core/featureFlag';
 import { parseExcelWorkbook } from '../services/conversion/excelToPdf';
 
 async function loadExportedXlsx(blob: Blob): Promise<ExcelJS.Workbook> {
@@ -350,5 +351,165 @@ describe('KloudPDF Engine v3 — Modular PDF-to-Excel Engine', () => {
     const csvText = await csvExp.blob.text();
     assert.ok(csvText.includes('"Bolt, M6"'), 'Expected RFC 4180 quoted CSV field for embedded comma');
     assert.ok(csvText.includes("'=1+1"), 'Expected formula prefix escaped in CSV export');
+  });
+
+  test('Parses legacy binary BIFF8 .xls workbooks cleanly without SheetJS and ignores __proto__ sheets', async () => {
+    // Build a valid minimal OLE2 Compound File containing a BIFF8 Workbook stream
+    const makeRec = (type: number, payload: number[]): number[] => [
+      type & 0xff,
+      (type >> 8) & 0xff,
+      payload.length & 0xff,
+      (payload.length >> 8) & 0xff,
+      ...payload,
+    ];
+    const biffGlobalsStart = [
+      ...makeRec(0x0809, [0x00, 0x06, 0x05, 0x00, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+    ];
+    const sheetHeaderOffsetPlaceholder = biffGlobalsStart.length;
+    const sheet1Name = Array.from('Ledger').map((c) => c.charCodeAt(0));
+    const boundSheetPlaceholder = makeRec(0x0085, [0, 0, 0, 0, 0, 0, sheet1Name.length, 0, ...sheet1Name]);
+    const protoName = Array.from('__proto__').map((c) => c.charCodeAt(0));
+    const protoBoundSheet = makeRec(0x0085, [0, 0, 0, 0, 0, 0, protoName.length, 0, ...protoName]);
+    const eofRec = makeRec(0x000a, []);
+
+    const labelStr = 'Revenue';
+    const labelPayload = [0, 0, 0, 0, 0x0f, 0, labelStr.length, 0, 0, ...Array.from(labelStr).map((c) => c.charCodeAt(0))];
+    const numBuf = new ArrayBuffer(8);
+    new DataView(numBuf).setFloat64(0, 4250.5, true);
+    const numPayload = [0, 0, 1, 0, 0x0f, 0, ...Array.from(new Uint8Array(numBuf))];
+
+    const subStream = [
+      ...makeRec(0x0809, [0x00, 0x06, 0x10, 0x00, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+      ...makeRec(0x0204, labelPayload),
+      ...makeRec(0x0203, numPayload),
+      ...eofRec,
+    ];
+
+    const subOffset =
+      biffGlobalsStart.length + boundSheetPlaceholder.length + protoBoundSheet.length + eofRec.length;
+    const boundSheet = makeRec(0x0085, [
+      subOffset & 0xff,
+      (subOffset >> 8) & 0xff,
+      (subOffset >> 16) & 0xff,
+      (subOffset >> 24) & 0xff,
+      0,
+      0,
+      sheet1Name.length,
+      0,
+      ...sheet1Name,
+    ]);
+    void sheetHeaderOffsetPlaceholder;
+
+    const wbStream = new Uint8Array([
+      ...biffGlobalsStart,
+      ...boundSheet,
+      ...protoBoundSheet,
+      ...eofRec,
+      ...subStream,
+    ]);
+
+    // 5 sectors total (512 bytes each): header + sec0 FAT + sec1 Dir + sec2..sec10 Workbook (>= 4096 bytes)
+    const wbSectors = Math.max(8, Math.ceil(wbStream.length / 512));
+    const totalSectors = 2 + wbSectors;
+    const ole = new Uint8Array(512 + totalSectors * 512);
+    const dv = new DataView(ole.buffer);
+
+    [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1].forEach((b, i) => (ole[i] = b));
+    dv.setUint16(24, 0x003e, true);
+    dv.setUint16(26, 0x0003, true);
+    dv.setUint16(28, 0xfffe, true);
+    dv.setUint16(30, 9, true); // 512B sector
+    dv.setUint16(32, 6, true);
+    dv.setUint32(44, 1, true); // 1 FAT sector
+    dv.setUint32(48, 1, true); // Dir start sector 1
+    dv.setUint32(56, 4096, true);
+    dv.setUint32(60, 0xfffffffe, true);
+    dv.setUint32(68, 0xfffffffe, true);
+    dv.setUint32(76, 0, true); // DIFAT[0] = sector 0
+
+    // Sector 0 = FAT
+    const fatOff = 512;
+    dv.setUint32(fatOff + 0 * 4, 0xfffffffd, true); // FATSEC
+    dv.setUint32(fatOff + 1 * 4, 0xfffffffe, true); // Dir EOC
+    for (let s = 0; s < wbSectors; s++) {
+      dv.setUint32(fatOff + (2 + s) * 4, s + 1 < wbSectors ? 2 + s + 1 : 0xfffffffe, true);
+    }
+
+    // Sector 1 = Directory: Entry 0 = Root Entry, Entry 1 = Workbook
+    const dirOff = 512 + 512;
+    const writeDirName = (entryOff: number, name: string) => {
+      for (let i = 0; i < name.length; i++) dv.setUint16(entryOff + i * 2, name.charCodeAt(i), true);
+      dv.setUint16(entryOff + 64, (name.length + 1) * 2, true);
+    };
+    writeDirName(dirOff, 'Root Entry');
+    ole[dirOff + 66] = 5;
+    dv.setUint32(dirOff + 116, 0xfffffffe, true);
+
+    const wbDir = dirOff + 128;
+    writeDirName(wbDir, 'Workbook');
+    ole[wbDir + 66] = 2;
+    dv.setUint32(wbDir + 116, 2, true); // starts at sector 2
+    dv.setUint32(wbDir + 120, wbStream.length, true);
+
+    ole.set(wbStream, 512 + 2 * 512);
+
+    const parsed = await parseExcelWorkbook(new File([ole], 'legacy.xls'));
+    assert.deepEqual(parsed.sheetNames, ['Ledger']);
+    assert.deepEqual(parsed.workbook.sheets.Ledger!.rows, [['Revenue', '4250.5']]);
+  });
+
+  test('Recovers via legacy fallback after Worker crash with transferred ArrayBuffer and honours static rollback', async () => {
+    const pdf = await PDFDocument.create();
+    const page = pdf.addPage([500, 400]);
+    const font = await pdf.embedFont(StandardFonts.Helvetica);
+    page.drawText('Code', { x: 40, y: 320, size: 10, font });
+    page.drawText('Amount', { x: 200, y: 320, size: 10, font });
+    page.drawText('A1', { x: 40, y: 295, size: 10, font });
+    page.drawText('99.50', { x: 200, y: 295, size: 10, font });
+    const file = new File([await pdf.save()], 'worker-recovery.pdf', { type: 'application/pdf' });
+
+    const originalWorker = globalThis.Worker;
+    class FailingMockWorker {
+      onmessage: ((ev: MessageEvent) => void) | null = null;
+      onerror: ((err: ErrorEvent) => void) | null = null;
+      postMessage(msg: { id: string; buffer: ArrayBuffer }, transfer?: Transferable[]) {
+        assert.ok(transfer && transfer.length === 1 && msg.buffer.byteLength > 0);
+        setTimeout(() => {
+          this.onmessage?.({
+            data: { type: 'error', id: msg.id, code: 'WORKER_FAILED', message: 'Simulated worker crash' },
+          } as MessageEvent);
+        }, 5);
+      }
+      terminate() {}
+    }
+
+    (globalThis as { Worker: unknown }).Worker = FailingMockWorker;
+    try {
+      // Worker fails after buffer transfer; File re-read recovers cleanly via legacy fallback
+      const recovered = await extractTablesWithKloudPdfEngine(file, {
+        conversionMode: 'no-ocr',
+        useWorker: true,
+      });
+      assert.strictEqual(recovered.metrics.usedFallback, true);
+      assert.strictEqual(recovered.tables[0]?.rows[1]?.[0], 'A1');
+
+      // Aborted Worker job rejects cleanly with CANCELLED instead of triggering legacy fallback
+      const abortCtrl = new AbortController();
+      const cancelPromise = extractTablesWithKloudPdfEngine(file, {
+        conversionMode: 'no-ocr',
+        useWorker: true,
+        signal: abortCtrl.signal,
+      });
+      setTimeout(() => abortCtrl.abort(), 1);
+      await assert.rejects(
+        () => cancelPromise,
+        (err: unknown) => err instanceof KloudPdfEngineError && err.code === 'CANCELLED'
+      );
+    } finally {
+      (globalThis as { Worker: unknown }).Worker = originalWorker;
+    }
+
+    // Verify static rollback flag helper returns boolean safely
+    assert.strictEqual(await syncStaticEngineRollbackFlag(), true);
   });
 });

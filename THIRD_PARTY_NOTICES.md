@@ -19,12 +19,11 @@ KloudPDF operates 100% locally in the user's browser and bundles the following o
 | `lucide-react` | ^0.475.0 | ISC | Interface icons |
 | `@pdfsmaller/pdf-encrypt` | ^1.2.0 | MIT | Client-side PDF encryption/protection |
 | `react` / `react-dom` | ^18.3.1 | MIT | Application UI runtime |
-| `xlsx` | 0.18.5 | Apache-2.0 | Legacy `.xls` binary fallback & legacy `pdfToExcel.ts` fallback |
 
-## Security Note Regarding `xlsx@0.18.5` (SheetJS CE)
+## Security Note Regarding `xlsx` (SheetJS CE)
 
-`xlsx@0.18.5` carries known upstream advisories (`CVE-2023-30533` Prototype Pollution, `CVE-2024-22363` ReDoS). KloudPDF mitigates exposure as follows:
+`xlsx@0.18.5` (which carried `CVE-2023-30533` Prototype Pollution and `CVE-2024-22363` ReDoS) has been **completely removed** from `package.json` and `package-lock.json`:
 
-1. **PDF-to-Excel v3 (`KloudPDF Engine`)** generates `.xlsx` output strictly through lazy-loaded `exceljs` (`MIT`) and never calls `xlsx` for generation or parsing.
-2. **Excel-to-PDF (`src/services/conversion/excelToPdf.ts`)** parses `.xlsx` via lazy-loaded `exceljs` and `.csv` via a bounded RFC 4180 parser.
-3. **`xlsx`** is lazily imported *only* when opening legacy binary `.xls` files (capped at 25 MB / 10,000 rows per sheet with `__proto__` / `constructor` / `prototype` sheet names filtered and `bookVBA: false`) or if the KloudPDF Engine feature flag is explicitly switched back to the legacy `pdfToExcel.ts` fallback.
+1. **PDF-to-Excel v3 (`KloudPDF Engine`)** generates `.xlsx` output strictly through lazy-loaded `exceljs` (`MIT`) and handles CSV via RFC 4180 serialization.
+2. **Excel-to-PDF (`src/services/conversion/excelToPdf.ts`)** parses `.xlsx` via lazy-loaded `exceljs`, `.csv` via a bounded RFC 4180 parser, and legacy binary `.xls` (BIFF8 OLE2) via a bounded, prototype-safe pure-TypeScript parser ([xlsBinaryParser.ts](file:///Users/mpa/Desktop/Kloudpdf/src/services/conversion/xlsBinaryParser.ts)).
+3. **Legacy Fallback (`src/services/conversion/pdfToExcel.ts`)** writes synchronous `.xlsx` workbooks via a pure-TypeScript OOXML writer ([ooxmlSyncWriter.ts](file:///Users/mpa/Desktop/Kloudpdf/src/services/conversion/ooxmlSyncWriter.ts)) with zero SheetJS dependencies.

@@ -5,9 +5,9 @@
  */
 
 import * as pdfjsLib from 'pdfjs-dist';
-import * as XLSX from 'xlsx';
 import { runOcrOnPdf } from '../pdf/ocr';
 import type { ExtractedPdfTable } from './pdfToExcel';
+import { writeSyncXlsxWorkbook, type SyncXlsxCell, type SyncXlsxSheet } from './ooxmlSyncWriter';
 
 export type CanonicalDataType =
   | 'text'
@@ -74,20 +74,20 @@ function inferDataType(raw: string): CanonicalDataType {
   return 'text';
 }
 
-function toTypedCell(raw: string): XLSX.CellObject {
+function toTypedCell(raw: string): SyncXlsxCell {
   const trimmed = raw.trim();
-  if (!trimmed) return { t: 's', v: '' };
+  if (!trimmed) return { type: 's', value: '' };
 
   if (/^[=+\-@\t\r]/.test(trimmed)) {
-    return { t: 's', v: `'${trimmed}` };
+    return { type: 's', value: `'${trimmed}` };
   }
   if (/^0\d+$/.test(trimmed) || /^\d{15,}$/.test(trimmed)) {
-    return { t: 's', v: trimmed };
+    return { type: 's', value: trimmed, numFmt: '@' };
   }
   const pctMatch = trimmed.match(/^(-?\d+(?:\.\d+)?)%$/);
   if (pctMatch) {
     const num = Number(pctMatch[1]) / 100;
-    if (Number.isFinite(num)) return { t: 'n', v: num, z: '0.00%' };
+    if (Number.isFinite(num)) return { type: 'n', value: num, numFmt: '0.00%' };
   }
   const isParenNeg = /^\(.*\)$/.test(trimmed);
   const cleaned = trimmed.replace(/[(),$\s€£¥₹]/g, '');
@@ -96,10 +96,10 @@ function toTypedCell(raw: string): XLSX.CellObject {
     if (isParenNeg && num > 0) num = -num;
     if (Number.isFinite(num)) {
       const hasCurrency = /[$€£¥₹]/.test(trimmed);
-      return { t: 'n', v: num, z: hasCurrency ? '#,##0.00' : undefined };
+      return { type: 'n', value: num, numFmt: hasCurrency ? '#,##0.00' : undefined };
     }
   }
-  return { t: 's', v: raw };
+  return { type: 's', value: raw };
 }
 
 function extractSpansWithOrientation(
@@ -412,10 +412,9 @@ export function exportCanonicalTablesToSpreadsheet(
     };
   }
 
-  const wb = XLSX.utils.book_new();
+  const sheets: SyncXlsxSheet[] = [];
   if (tables.length === 0) {
-    const ws = XLSX.utils.aoa_to_sheet([['No extractable tables found.']]);
-    XLSX.utils.book_append_sheet(wb, ws, 'Notice');
+    sheets.push({ name: 'Notice', rows: [[{ type: 's', value: 'No extractable tables found.' }]] });
   } else if (layout === 'one-sheet') {
     const combined: string[][] = [];
     let lastHeader: string | null = null;
@@ -428,40 +427,22 @@ export function exportCanonicalTablesToSpreadsheet(
         combined.push(tbl.rows[r]!);
       }
     }
-    const ws: XLSX.WorkSheet = {};
-    let maxCols = 0;
-    for (let r = 0; r < combined.length; r++) {
-      maxCols = Math.max(maxCols, combined[r]!.length);
-      for (let c = 0; c < combined[r]!.length; c++) {
-        ws[XLSX.utils.encode_cell({ r, c })] = toTypedCell(combined[r]![c] ?? '');
-      }
-    }
-    ws['!ref'] = XLSX.utils.encode_range({
-      s: { r: 0, c: 0 },
-      e: { r: Math.max(0, combined.length - 1), c: Math.max(0, maxCols - 1) },
+    sheets.push({
+      name: 'Combined',
+      rows: combined.map((row) => row.map((cell) => toTypedCell(cell ?? ''))),
     });
-    XLSX.utils.book_append_sheet(wb, ws, 'Combined');
   } else {
     tables.forEach((tbl, idx) => {
-      const ws: XLSX.WorkSheet = {};
-      let maxCols = 0;
-      for (let r = 0; r < tbl.rows.length; r++) {
-        maxCols = Math.max(maxCols, tbl.rows[r]!.length);
-        for (let c = 0; c < tbl.rows[r]!.length; c++) {
-          ws[XLSX.utils.encode_cell({ r, c })] = toTypedCell(tbl.rows[r]![c] ?? '');
-        }
-      }
-      ws['!ref'] = XLSX.utils.encode_range({
-        s: { r: 0, c: 0 },
-        e: { r: Math.max(0, tbl.rows.length - 1), c: Math.max(0, maxCols - 1) },
+      sheets.push({
+        name: `Table_${idx + 1}`.slice(0, 31),
+        rows: tbl.rows.map((row) => row.map((cell) => toTypedCell(cell ?? ''))),
       });
-      XLSX.utils.book_append_sheet(wb, ws, `Table_${idx + 1}`.slice(0, 31));
     });
   }
 
-  const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+  const out = writeSyncXlsxWorkbook(sheets);
   return {
-    blob: new Blob([out], {
+    blob: new Blob([out.buffer as ArrayBuffer], {
       type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     }),
     filename: `${cleanBase}_tables.xlsx`,
