@@ -16,6 +16,7 @@ import {
   BringToFront,
   SendToBack,
   AlignCenterHorizontal,
+  Crop,
 } from 'lucide-react';
 import {
   EditorObject,
@@ -44,6 +45,7 @@ interface EditorContextBarProps {
   onDuplicateObject: (id: string) => void;
   onReorderObject?: (id: string, position: 'front' | 'back') => void;
   onCenterObject?: (id: string) => void;
+  onCropImage?: (id: string) => void;
   selectedExistingText?: ExistingTextItem | null;
   onUpdateExistingText?: (updated: ExistingTextItem, commit?: boolean) => void;
   onCommitExistingText?: () => void;
@@ -88,6 +90,7 @@ export const EditorContextBar: React.FC<EditorContextBarProps> = ({
   onDuplicateObject,
   onReorderObject,
   onCenterObject,
+  onCropImage,
   selectedExistingText,
   onUpdateExistingText,
   onCommitExistingText,
@@ -531,6 +534,18 @@ export const EditorContextBar: React.FC<EditorContextBarProps> = ({
               <RotateCw size={15} />
               <span className="btn-label-sm">Rotate</span>
             </button>
+
+            {onCropImage && (
+              <button
+                type="button"
+                className="context-icon-btn"
+                onClick={() => onCropImage(imgObj.id)}
+                title="Crop Image"
+              >
+                <Crop size={15} />
+                <span className="btn-label-sm">Crop</span>
+              </button>
+            )}
           </>
         );
       })()}

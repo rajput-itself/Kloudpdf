@@ -24,6 +24,7 @@ import { FormFillModal } from './FormFillModal';
 import { MetadataModal } from './MetadataModal';
 import { ValidationModal } from './ValidationModal';
 import { CropModal, CropInsets } from './CropModal';
+import { ImageCropModal } from './ImageCropModal';
 import { FileUpload } from '../FileUpload/FileUpload';
 import { ToolPageLayout } from '../tools/ToolPageLayout';
 import { loadPdfDocument, renderPageToDataUrl } from '../../services/pdf/render';
@@ -138,6 +139,15 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
   // Undo / Redo History (compact delta commands across overlay objects and content edits)
   const [past, setPast] = useState<EditorDeltaCommand[]>([]);
   const [future, setFuture] = useState<EditorDeltaCommand[]>([]);
+
+  // Pending image crop modal state (on upload or re-cropping selected image)
+  const [pendingCropImage, setPendingCropImage] = useState<{
+    dataUrl: string;
+    mimeType: 'image/png' | 'image/jpeg';
+    width: number;
+    height: number;
+    editingObjectId?: string;
+  } | null>(null);
   const interactionStartObjectsRef = useRef<EditorObject[] | null>(null);
   const interactionStartContentRef = useRef<ContentEditState | null>(null);
   const objectsRef = useRef<EditorObject[]>(objects);
@@ -808,17 +818,63 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
     commitToHistory(objects.map((o) => (o.id === id ? { ...o, x: nextX } : o)));
   }, [commitToHistory, objects, pageDimensions]);
 
-  // Insert Image
+  // Insert Image (opens crop dialog first with option to insert full image or cropped area)
   const handleInsertImage = useCallback((imageFile: File) => {
     const reader = new FileReader();
     reader.onload = (loadEvt) => {
       const dataUrl = loadEvt.target?.result as string;
       const img = new Image();
       img.onload = () => {
-        const aspect = img.width / img.height;
+        setPendingCropImage({
+          dataUrl,
+          mimeType: imageFile.type === 'image/png' ? 'image/png' : 'image/jpeg',
+          width: img.width,
+          height: img.height,
+        });
+      };
+      img.src = dataUrl;
+    };
+    reader.readAsDataURL(imageFile);
+  }, []);
+
+  const handleOpenCropSelectedImage = useCallback((id: string) => {
+    const target = objects.find((o) => o.id === id);
+    if (!target || target.type !== 'image') return;
+    const imgObj = target as import('../../types/editor').ImageEditorObject;
+    const img = new Image();
+    img.onload = () => {
+      setPendingCropImage({
+        dataUrl: imgObj.dataUrl,
+        mimeType: imgObj.mimeType === 'image/png' ? 'image/png' : 'image/jpeg',
+        width: img.width,
+        height: img.height,
+        editingObjectId: imgObj.id,
+      });
+    };
+    img.src = imgObj.dataUrl;
+  }, [objects]);
+
+  const handleConfirmImageCrop = useCallback(
+    (croppedDataUrl: string, natWidth: number, natHeight: number) => {
+      if (!pendingCropImage) return;
+      const aspect = natWidth / Math.max(1, natHeight);
+      if (pendingCropImage.editingObjectId) {
+        const target = objects.find((o) => o.id === pendingCropImage.editingObjectId);
+        if (target && target.type === 'image') {
+          const imgObj = target as import('../../types/editor').ImageEditorObject;
+          handleUpdateObject(
+            {
+              ...imgObj,
+              dataUrl: croppedDataUrl,
+              height: Math.max(20, Math.round(imgObj.width / aspect)),
+              aspectRatio: aspect,
+            },
+            true
+          );
+        }
+      } else {
         const targetW = 200;
         const targetH = targetW / aspect;
-
         const newId = `image_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
         const newImgObj: EditorObject = {
           id: newId,
@@ -828,19 +884,18 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
           y: 80,
           width: targetW,
           height: targetH,
-          dataUrl,
-          mimeType: imageFile.type === 'image/png' ? 'image/png' : 'image/jpeg',
+          dataUrl: croppedDataUrl,
+          mimeType: pendingCropImage.mimeType,
           aspectRatio: aspect,
           rotation: 0,
           opacity: 1,
         };
-
         handleAddObject(newImgObj);
-      };
-      img.src = dataUrl;
-    };
-    reader.readAsDataURL(imageFile);
-  }, [currentPage, handleAddObject]);
+      }
+      setPendingCropImage(null);
+    },
+    [pendingCropImage, objects, currentPage, handleAddObject, handleUpdateObject]
+  );
 
   // Insert Signature
   const handleInsertSignature = useCallback((dataUrl: string, width: number, height: number) => {
@@ -1924,6 +1979,7 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
               onDuplicateObject={handleDuplicateObject}
               onReorderObject={handleReorderObject}
               onCenterObject={handleCenterObject}
+              onCropImage={handleOpenCropSelectedImage}
               selectedExistingText={selectedExistingText}
               onUpdateExistingText={handleUpdateExistingText}
               onCommitExistingText={handleFlushExistingTextHistory}
@@ -2126,6 +2182,18 @@ export const PDFEditorWorkspace: React.FC<PDFEditorWorkspaceProps> = ({
         pageDimension={pageDimensions[currentPage - 1]}
         previewThumbnail={pageThumbnails[currentPage]}
         onApplyCrop={handleApplyCrop}
+      />
+
+      {/* Uploaded / Selected Image Crop Modal */}
+      <ImageCropModal
+        isOpen={Boolean(pendingCropImage)}
+        imageDataUrl={pendingCropImage?.dataUrl ?? null}
+        mimeType={pendingCropImage?.mimeType ?? 'image/png'}
+        naturalWidth={pendingCropImage?.width ?? 1}
+        naturalHeight={pendingCropImage?.height ?? 1}
+        mode={pendingCropImage?.editingObjectId ? 'edit' : 'insert'}
+        onCancel={() => setPendingCropImage(null)}
+        onConfirm={handleConfirmImageCrop}
       />
 
       {/* 40px Bottom Status Bar: Page Navigation (Left) & Zoom/Fullscreen (Right) */}

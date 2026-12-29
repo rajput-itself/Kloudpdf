@@ -220,21 +220,30 @@ export const EditorCanvas: React.FC<EditorCanvasProps> = ({
     }
   };
 
-  // Track page scroll to update active page thumbnail indicator
+  // Track page scroll using maximum visible intersection in viewport (not just top 100px)
   const handleScroll = () => {
-    if (!containerRef.current) return;
-    const containerTop = containerRef.current.scrollTop + 100;
+    const container = containerRef.current;
+    if (!container || pageDimensions.length === 0) return;
+
+    const viewTop = container.scrollTop;
+    const viewBottom = viewTop + container.clientHeight;
+    let bestPage = pageDimensions[0]!.pageNumber;
+    let bestVisiblePx = -1;
 
     for (const dim of pageDimensions) {
       const pageEl = document.getElementById(`editor-page-${dim.pageNumber}`);
-      if (pageEl) {
-        const offsetTop = pageEl.offsetTop;
-        const height = pageEl.offsetHeight;
-        if (containerTop >= offsetTop && containerTop <= offsetTop + height) {
-          onPageVisible(dim.pageNumber);
-          break;
-        }
+      if (!pageEl) continue;
+      const top = pageEl.offsetTop;
+      const bottom = top + pageEl.offsetHeight;
+      const visiblePx = Math.max(0, Math.min(viewBottom, bottom) - Math.max(viewTop, top));
+      if (visiblePx > bestVisiblePx) {
+        bestVisiblePx = visiblePx;
+        bestPage = dim.pageNumber;
       }
+    }
+
+    if (bestVisiblePx > 0) {
+      onPageVisible(bestPage);
     }
   };
 
@@ -294,6 +303,7 @@ export const EditorCanvas: React.FC<EditorCanvasProps> = ({
     pageNumber: number,
     e: React.MouseEvent<HTMLDivElement> | React.TouchEvent<HTMLDivElement>
   ) => {
+    onPageVisible(pageNumber);
     if (activeMode === 'select') {
       onSelectObject(null);
       setEditingTextId(null);
