@@ -190,7 +190,38 @@ function run() {
     }
   }
 
-  // 4. Scan bundled JS output for placeholder emails / dev hosts
+  // 4. Validate .htaccess & robots.txt indexing safety (prevent accidental sitewide noindex)
+  const htaccess = fs.readFileSync(path.join(DIST_DIR, '.htaccess'), 'utf8');
+  const htaccessLines = htaccess.split(/\r?\n/);
+  let inFiles404Block = false;
+  for (const line of htaccessLines) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    if (/^<Files\s+"404\.html">/i.test(trimmed)) {
+      inFiles404Block = true;
+      continue;
+    }
+    if (/^<\/Files>/i.test(trimmed)) {
+      inFiles404Block = false;
+      continue;
+    }
+    if (/X-Robots-Tag/i.test(trimmed) && /noindex/i.test(trimmed)) {
+      const isPositiveStaging = /env=KLOUD_STAGING_HOST\b/i.test(trimmed) && !/env=!/i.test(trimmed);
+      if (!inFiles404Block && !isPositiveStaging) {
+        errors.push(`Unsafe .htaccess X-Robots-Tag noindex rule detected: ${trimmed}`);
+      }
+    }
+  }
+
+  const robotsTxt = fs.readFileSync(path.join(DIST_DIR, 'robots.txt'), 'utf8');
+  if (/Disallow:\s*\/\s*$/im.test(robotsTxt)) {
+    errors.push('robots.txt must not contain "Disallow: /" on production');
+  }
+  if (!robotsTxt.includes(`Sitemap: ${SITE_URL}/sitemap.xml`)) {
+    errors.push(`robots.txt must reference ${SITE_URL}/sitemap.xml`);
+  }
+
+  // 5. Scan bundled JS output for placeholder emails / dev hosts
   const assetsDir = path.join(DIST_DIR, 'assets');
   if (fs.existsSync(assetsDir)) {
     for (const f of fs.readdirSync(assetsDir)) {

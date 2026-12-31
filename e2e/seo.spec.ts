@@ -13,11 +13,13 @@ test.describe('Enterprise SEO, Canonical Routing & Accessibility Gates', () => {
     for (const p of ['/', ...allToolPaths]) {
       const resp = await page.goto(p);
       expect(resp?.status(), `Unexpected status for ${p}`).toBe(200);
+      expect(resp?.headers()['x-robots-tag'] ?? '').not.toContain('noindex');
       await page.reload({ waitUntil: 'domcontentloaded' });
 
       const expectedCanonical =
         p === '/' ? `${SITE_CONFIG.siteUrl}/` : `${SITE_CONFIG.siteUrl}${p}`;
       await expect(page).toHaveURL(new RegExp(`${p.replace(/\//g, '\\/')}$`));
+      await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'index, follow');
       await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
         'href',
         expectedCanonical
