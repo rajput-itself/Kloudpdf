@@ -275,7 +275,10 @@ export async function unlockPdfFile(
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
     if (msg.toLowerCase().includes('password')) {
-      throw new Error('Incorrect or missing PDF password. Please enter the valid password to unlock.');
+      throw new Error(
+        'Incorrect or missing PDF password. Please enter the valid password to unlock.',
+        { cause: err }
+      );
     }
     throw err;
   }
