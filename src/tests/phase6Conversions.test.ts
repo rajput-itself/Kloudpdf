@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PDFDocument, StandardFonts } from 'pdf-lib';
+import { PDFDocument, StandardFonts, degrees } from 'pdf-lib';
 import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
 import JSZip from 'jszip';
 import ExcelJS from 'exceljs';
@@ -54,6 +54,54 @@ describe('Phase 6: Advanced Conversions & Security Validation', () => {
     assert.ok(docXml, 'DOCX must contain word/document.xml');
     assert.ok(docXml.includes('Annual Security Report'));
     assert.ok(docXml.includes('Zero'));
+  });
+
+  test('PDF to Word handles rotated pages, sparse table columns, and paragraph reflow', async () => {
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    const boldFont = await doc.embedFont(StandardFonts.HelveticaBold);
+
+    // Page 1: wrapped paragraph + sparse 3-column table (row 2 skips col 2)
+    const p1 = doc.addPage([600, 800]);
+    p1.drawText('First line of a wrapped body paragraph', { x: 50, y: 740, size: 11, font });
+    p1.drawText('continues smoothly onto the second line.', { x: 50, y: 724, size: 11, font });
+
+    p1.drawText('Code', { x: 50, y: 670, size: 11, font: boldFont });
+    p1.drawText('Category', { x: 200, y: 670, size: 11, font: boldFont });
+    p1.drawText('Amount', { x: 380, y: 670, size: 11, font: boldFont });
+
+    p1.drawText('A-101', { x: 50, y: 650, size: 11, font });
+    // Intentionally omit Category column in row 2
+    p1.drawText('$99.00', { x: 380, y: 650, size: 11, font });
+
+    // Page 2: 90-degree rotated page
+    const p2 = doc.addPage([600, 800]);
+    p2.setRotation(degrees(90));
+    p2.drawText('Rotated Top Line', { x: 100, y: 500, size: 14, font: boldFont });
+    p2.drawText('Rotated Bottom Line', { x: 140, y: 500, size: 11, font });
+
+    const bytes = await doc.save();
+    const file = new File([bytes], 'complex.pdf', { type: 'application/pdf' });
+    const res = await convertPdfToWord(file, { enableOcrFallback: false });
+
+    assert.strictEqual(res.pageCount, 2);
+    assert.strictEqual(res.tablesDetected, 1);
+
+    const zip = await JSZip.loadAsync(await res.blob.arrayBuffer());
+    const docXml = await zip.file('word/document.xml')?.async('text');
+    assert.ok(docXml, 'DOCX must contain word/document.xml');
+    assert.ok(
+      docXml.includes('First line of a wrapped body paragraph') &&
+        docXml.includes('continues smoothly onto the second line.'),
+      'Expected both body lines to be preserved'
+    );
+    assert.ok(docXml.includes('$99.00'));
+    assert.ok(docXml.includes('Rotated Top Line'));
+    assert.ok(docXml.includes('Rotated Bottom Line'));
+    assert.ok(
+      docXml.indexOf('Rotated Top Line') < docXml.indexOf('Rotated Bottom Line'),
+      'Expected rotated page reading order to be preserved'
+    );
   });
 
   test('PDF to Excel extracts coordinate tables and exports valid XLSX and CSV', async () => {

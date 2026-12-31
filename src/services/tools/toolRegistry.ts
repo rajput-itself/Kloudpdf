@@ -59,6 +59,25 @@ export interface ToolWorkspaceOptionsState {
   bookletPaper: 'a4' | 'a3';
   bookletMargin: number;
   bookletGutter: number;
+  alternateReverseSecond?: boolean;
+  splitHalfDirection?: 'vertical' | 'horizontal';
+  splitMaxSizeMb?: number;
+  splitTextQuery?: string;
+  splitTextMode?: 'contains' | 'changes';
+  unlockPassword?: string;
+  batesPrefix?: string;
+  batesStart?: number;
+  batesDigits?: number;
+  batesPosition?: 'bottom-right' | 'bottom-left' | 'top-right' | 'top-left';
+  bookmarksText?: string;
+  headerText?: string;
+  footerText?: string;
+  headerFooterAlign?: 'left' | 'center' | 'right';
+  nupPagesPerSheet?: 2 | 4 | 6 | 9;
+  nupPaperSize?: 'a4' | 'letter';
+  renameTargetName?: string;
+  resizeTargetSize?: 'a4' | 'letter' | 'legal' | 'a3';
+  resizeMarginPt?: number;
 }
 
 export interface ToolExecutionContext {
@@ -493,5 +512,163 @@ export const TOOL_HANDLERS: Partial<Record<ToolId, ToolHandler>> = {
       onProgress: (cur, tot) => setProgressDetail(`Encrypting block ${cur} of ${tot}`),
     });
     return singlePdf(blob, `${baseName}_protected.pdf`);
+  },
+
+  'alternate-mix': async ({ files, baseName, options, setStatusText, setProgressDetail }) => {
+    setStatusText('Alternating and mixing PDF pages...');
+    const { alternateAndMixPdfs } = await import('../pdf/advancedSplitAndMix');
+    const blob = await alternateAndMixPdfs(files, {
+      reverseSecond: options.alternateReverseSecond,
+      onProgress: (_cur, _tot, st) => st && setProgressDetail(st),
+    });
+    return singlePdf(blob, `${baseName}_mixed.pdf`);
+  },
+
+  'split-by-bookmarks': async ({ primaryFile, baseName, setStatusText, setProgressDetail }) => {
+    setStatusText('Splitting PDF by outline bookmarks...');
+    const { splitPdfByBookmarks } = await import('../pdf/advancedSplitAndMix');
+    const res = await splitPdfByBookmarks(primaryFile, {
+      onProgress: (_cur, _tot, st) => st && setProgressDetail(st),
+    });
+    return singlePdf(res.blob, `${baseName}_chapters.zip`);
+  },
+
+  'split-in-half': async ({ primaryFile, baseName, options, setStatusText, setProgressDetail }) => {
+    setStatusText('Splitting PDF pages in half...');
+    const { splitPdfInHalf } = await import('../pdf/advancedSplitAndMix');
+    const blob = await splitPdfInHalf(primaryFile, {
+      direction: options.splitHalfDirection ?? 'vertical',
+      onProgress: (_cur, _tot, st) => st && setProgressDetail(st),
+    });
+    return singlePdf(blob, `${baseName}_split_half.pdf`);
+  },
+
+  'split-by-size': async ({ primaryFile, baseName, options, setStatusText, setProgressDetail }) => {
+    setStatusText('Splitting PDF by target file size...');
+    const { splitPdfBySize } = await import('../pdf/advancedSplitAndMix');
+    const res = await splitPdfBySize(primaryFile, {
+      maxSizeMb: options.splitMaxSizeMb ?? 2,
+      onProgress: (_cur, _tot, st) => st && setProgressDetail(st),
+    });
+    return singlePdf(res.blob, `${baseName}_parts.zip`);
+  },
+
+  'split-by-text': async ({ primaryFile, baseName, options, setStatusText, setProgressDetail }) => {
+    setStatusText('Scanning text and splitting PDF...');
+    const { splitPdfByText } = await import('../pdf/advancedSplitAndMix');
+    const res = await splitPdfByText(primaryFile, {
+      query: options.splitTextQuery ?? '',
+      mode: options.splitTextMode ?? 'contains',
+      onProgress: (_cur, _tot, st) => st && setProgressDetail(st),
+    });
+    return singlePdf(res.blob, `${baseName}_split_text.zip`);
+  },
+
+  'unlock-pdf': async ({ primaryFile, baseName, options, setStatusText, setProgressDetail }) => {
+    setStatusText('Unlocking PDF document...');
+    const { unlockPdfFile } = await import('../pdf/advancedOrganizeAndResize');
+    const blob = await unlockPdfFile(primaryFile, {
+      password: options.unlockPassword,
+      onProgress: (_cur, _tot, st) => st && setProgressDetail(st),
+    });
+    return singlePdf(blob, `${baseName}_unlocked.pdf`);
+  },
+
+  'bates-numbering': async ({ files, baseName, options, setStatusText, setProgressDetail }) => {
+    setStatusText('Applying Bates numbering...');
+    const { applyBatesNumbering } = await import('../pdf/advancedEditAndStamp');
+    const res = await applyBatesNumbering(files, {
+      prefix: options.batesPrefix ?? 'DOC-',
+      startNumber: options.batesStart ?? 1,
+      digits: options.batesDigits ?? 6,
+      position: options.batesPosition ?? 'bottom-right',
+      onProgress: (_cur, _tot, st) => st && setProgressDetail(st),
+    });
+    return singlePdf(res.blob, res.isZip ? `${baseName}_bates.zip` : `${baseName}_bates.pdf`);
+  },
+
+  'create-bookmarks': async ({ primaryFile, baseName, options, setStatusText, setProgressDetail }) => {
+    setStatusText('Creating PDF outline bookmarks...');
+    const { createPdfBookmarks } = await import('../pdf/advancedEditAndStamp');
+    const lines = (options.bookmarksText ?? '').split(/\r?\n/);
+    const parsed = lines
+      .map((line) => {
+        const match = line.match(/^\s*(\d+)\s*[:|-]\s*(.+)$/);
+        if (!match) return null;
+        return { pageNumber: parseInt(match[1]!, 10), title: match[2]!.trim() };
+      })
+      .filter((x): x is { pageNumber: number; title: string } => x !== null);
+    const blob = await createPdfBookmarks(primaryFile, parsed, {
+      onProgress: (_cur, _tot, st) => st && setProgressDetail(st),
+    });
+    return singlePdf(blob, `${baseName}_bookmarked.pdf`);
+  },
+
+  'extract-images': async ({ primaryFile, baseName, setStatusText, setProgressDetail }) => {
+    setStatusText('Extracting embedded images from PDF...');
+    const { extractImagesFromPdf } = await import('../pdf/advancedOrganizeAndResize');
+    const res = await extractImagesFromPdf(primaryFile, {
+      onProgress: (_cur, _tot, st) => st && setProgressDetail(st),
+    });
+    return singlePdf(res.blob, `${baseName}_images.zip`);
+  },
+
+  'header-footer': async ({ primaryFile, baseName, options, setStatusText, setProgressDetail }) => {
+    setStatusText('Applying headers and footers...');
+    const { applyHeaderFooter } = await import('../pdf/advancedEditAndStamp');
+    const blob = await applyHeaderFooter(primaryFile, {
+      headerText: options.headerText,
+      footerText: options.footerText,
+      align: options.headerFooterAlign ?? 'center',
+      onProgress: (_cur, _tot, st) => st && setProgressDetail(st),
+    });
+    return singlePdf(blob, `${baseName}_header_footer.pdf`);
+  },
+
+  'nup-pdf': async ({ primaryFile, baseName, options, setStatusText, setProgressDetail }) => {
+    setStatusText('Creating N-up PDF layout...');
+    const { createNupPdf } = await import('../pdf/advancedOrganizeAndResize');
+    const blob = await createNupPdf(primaryFile, {
+      pagesPerSheet: options.nupPagesPerSheet ?? 4,
+      paperSize: options.nupPaperSize ?? 'a4',
+      onProgress: (_cur, _tot, st) => st && setProgressDetail(st),
+    });
+    return singlePdf(blob, `${baseName}_${options.nupPagesPerSheet ?? 4}up.pdf`);
+  },
+
+  'rename-pdf': async ({ primaryFile, baseName, options, setStatusText }) => {
+    setStatusText('Preparing renamed PDF...');
+    const { renamePdfFile } = await import('../pdf/advancedEditAndStamp');
+    const res = await renamePdfFile(primaryFile, options.renameTargetName || baseName);
+    return singlePdf(res.blob, res.filename);
+  },
+
+  'repair-pdf': async ({ primaryFile, baseName, setStatusText, setProgressDetail }) => {
+    setStatusText('Repairing PDF structure...');
+    const { repairPdfFile } = await import('../pdf/advancedOrganizeAndResize');
+    const blob = await repairPdfFile(primaryFile, {
+      onProgress: (_cur, _tot, st) => st && setProgressDetail(st),
+    });
+    return singlePdf(blob, `${baseName}_repaired.pdf`);
+  },
+
+  'resize-pdf': async ({ primaryFile, baseName, options, setStatusText, setProgressDetail }) => {
+    setStatusText('Resizing PDF pages...');
+    const { resizePdfPages } = await import('../pdf/advancedOrganizeAndResize');
+    const blob = await resizePdfPages(primaryFile, {
+      targetSize: options.resizeTargetSize ?? 'a4',
+      marginPt: options.resizeMarginPt ?? 18,
+      onProgress: (_cur, _tot, st) => st && setProgressDetail(st),
+    });
+    return singlePdf(blob, `${baseName}_resized.pdf`);
+  },
+
+  'remove-annotations': async ({ primaryFile, baseName, setStatusText, setProgressDetail }) => {
+    setStatusText('Removing PDF annotations...');
+    const { removePdfAnnotations } = await import('../pdf/advancedEditAndStamp');
+    const res = await removePdfAnnotations(primaryFile, {
+      onProgress: (_cur, _tot, st) => st && setProgressDetail(st),
+    });
+    return singlePdf(res.blob, `${baseName}_clean.pdf`);
   },
 };

@@ -169,6 +169,17 @@ export const CompressWorkspace: React.FC<CompressWorkspaceProps> = ({
     }
   }, []);
 
+  // Re-sync preview canvases when switching between Compare / Compressed / Original tabs
+  useEffect(() => {
+    if (!file || !fileBytesRef.current) return;
+    if (activePreviewTab === 'compare' || activePreviewTab === 'original') {
+      void renderOriginalPreview();
+    }
+    if (result && (activePreviewTab === 'compare' || activePreviewTab === 'compressed')) {
+      void renderCompressedPreview(result.blob);
+    }
+  }, [file, result, activePreviewTab, renderOriginalPreview, renderCompressedPreview]);
+
   // Trigger compression
   const handleCompress = async () => {
     if (!file || !fileBytesRef.current) return;

@@ -253,8 +253,8 @@ describe('Architecture Patterns & Security Hardening', () => {
     });
   });
 
-  test('SEO config covers all 36 tools and JSON-LD builders emit valid Aaprin/KloudPDF graph', () => {
-    assert.strictEqual(TOOLS.length, 36);
+  test('SEO config covers all 51 tools and JSON-LD builders emit valid Aaprin/KloudPDF graph', () => {
+    assert.strictEqual(TOOLS.length, 51);
     for (const tool of TOOLS) {
       assert.ok(TOOL_SEO[tool.id], `Missing TOOL_SEO entry for ${tool.id}`);
       assert.strictEqual(TOOL_SEO[tool.id].path, `/${tool.id}/`);

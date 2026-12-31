@@ -36,7 +36,22 @@ export type ToolId =
   | 'deskew-pdf'
   | 'compress-pdf'
   | 'batch-pdf'
-  | 'protect';
+  | 'protect'
+  | 'alternate-mix'
+  | 'split-by-bookmarks'
+  | 'split-in-half'
+  | 'split-by-size'
+  | 'split-by-text'
+  | 'unlock-pdf'
+  | 'bates-numbering'
+  | 'create-bookmarks'
+  | 'extract-images'
+  | 'header-footer'
+  | 'nup-pdf'
+  | 'rename-pdf'
+  | 'repair-pdf'
+  | 'resize-pdf'
+  | 'remove-annotations';
 
 export interface ConvertedImagePageItem {
   pageNumber: number;
