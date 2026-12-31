@@ -5,7 +5,7 @@ const ROOT = process.cwd();
 const DIST_DIR = path.join(ROOT, 'dist');
 const SITE_URL = 'https://kloudpdf.com';
 
-const EXPECTED_TOOLS_COUNT = 36;
+const EXPECTED_TOOLS_COUNT = 51;
 const CORPORATE_ROUTES = ['about', 'privacy', 'terms', 'contact'];
 
 function fail(errors) {

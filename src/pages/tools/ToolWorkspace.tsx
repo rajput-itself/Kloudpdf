@@ -384,6 +384,28 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({
   const [bookletMargin, setBookletMargin] = useState<number>(() => s?.bookletMargin ?? 15);
   const [bookletGutter, setBookletGutter] = useState<number>(() => s?.bookletGutter ?? 10);
 
+  // Additional tool options (Alternate/Split/Bates/Bookmarks/N-up/Rename/Resize/Unlock)
+  const [alternateReverseSecond, setAlternateReverseSecond] = useState(false);
+  const [splitHalfDirection, setSplitHalfDirection] = useState<'vertical' | 'horizontal'>('vertical');
+  const [splitMaxSizeMb, setSplitMaxSizeMb] = useState<number>(2);
+  const [splitTextQuery, setSplitTextQuery] = useState('');
+  const [splitTextMode, setSplitTextMode] = useState<'contains' | 'changes'>('contains');
+  const [unlockPassword, setUnlockPassword] = useState('');
+  const [batesPrefix, setBatesPrefix] = useState('DOC-');
+  const [batesStart, setBatesStart] = useState<number>(1);
+  const [batesDigits, setBatesDigits] = useState<number>(6);
+  const [batesPosition, setBatesPosition] = useState<'bottom-right' | 'bottom-left' | 'top-right' | 'top-left'>('bottom-right');
+  const [bookmarksText, setBookmarksText] = useState('1: Cover\n2: Chapter 1');
+  const [headerText, setHeaderText] = useState('');
+  const [footerText, setFooterText] = useState('Page {page} of {total}');
+  const [headerFooterAlign, setHeaderFooterAlign] = useState<'left' | 'center' | 'right'>('center');
+  const [nupPagesPerSheet, setNupPagesPerSheet] = useState<2 | 4 | 6 | 9>(4);
+  const [nupPaperSize, setNupPaperSize] = useState<'a4' | 'letter'>('a4');
+  const [renameTargetName, setRenameTargetName] = useState('');
+  const [renamePrefixMarker, setRenamePrefixMarker] = useState('');
+  const [resizeTargetSize, setResizeTargetSize] = useState<'a4' | 'letter' | 'legal' | 'a3'>('a4');
+  const [resizeMarginPt, setResizeMarginPt] = useState<number>(18);
+
   // Forms options
   const [detectedFormFields, setDetectedFormFields] = useState<DetectedFormField[]>([]);
   const [formFieldValues, setFormFieldValues] = useState<Record<string, string | boolean>>(
@@ -1171,6 +1193,25 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({
           bookletPaper,
           bookletMargin,
           bookletGutter,
+          alternateReverseSecond,
+          splitHalfDirection,
+          splitMaxSizeMb,
+          splitTextQuery,
+          splitTextMode,
+          unlockPassword,
+          batesPrefix,
+          batesStart,
+          batesDigits,
+          batesPosition,
+          bookmarksText,
+          headerText,
+          footerText,
+          headerFooterAlign,
+          nupPagesPerSheet,
+          nupPaperSize,
+          renameTargetName,
+          resizeTargetSize,
+          resizeMarginPt,
         },
       });
 
@@ -3430,6 +3471,317 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({
                         value={protectConfirm}
                         onChange={(e) => setProtectConfirm(e.target.value)}
                         placeholder="Re-enter password..."
+                      />
+                    </div>
+                  </>
+                )}
+
+                {tool.id === 'alternate-mix' && (
+                  <div className="form-group">
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        checked={alternateReverseSecond}
+                        onChange={(e) => setAlternateReverseSecond(e.target.checked)}
+                      />
+                      <span className="form-label" style={{ marginBottom: 0 }}>
+                        Reverse Second File Order (duplex scans)
+                      </span>
+                    </label>
+                  </div>
+                )}
+
+                {tool.id === 'split-in-half' && (
+                  <div className="form-group">
+                    <label className="form-label">Split Direction</label>
+                    <div className="options-grid-2">
+                      <button
+                        type="button"
+                        className={`options-pill ${splitHalfDirection === 'vertical' ? 'active' : ''}`}
+                        onClick={() => setSplitHalfDirection('vertical')}
+                      >
+                        Vertical (Left / Right)
+                      </button>
+                      <button
+                        type="button"
+                        className={`options-pill ${splitHalfDirection === 'horizontal' ? 'active' : ''}`}
+                        onClick={() => setSplitHalfDirection('horizontal')}
+                      >
+                        Horizontal (Top / Bottom)
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {tool.id === 'split-by-size' && (
+                  <div className="form-group">
+                    <label className="form-label" htmlFor="split-size-mb">Max File Size (MB)</label>
+                    <input
+                      id="split-size-mb"
+                      type="number"
+                      min={0.2}
+                      step={0.5}
+                      className="form-input"
+                      value={splitMaxSizeMb}
+                      onChange={(e) => setSplitMaxSizeMb(Math.max(0.2, Number(e.target.value) || 2))}
+                    />
+                  </div>
+                )}
+
+                {tool.id === 'split-by-text' && (
+                  <>
+                    <div className="form-group">
+                      <label className="form-label" htmlFor="split-text-query">Text Marker</label>
+                      <input
+                        id="split-text-query"
+                        type="text"
+                        className="form-input"
+                        value={splitTextQuery}
+                        onChange={(e) => setSplitTextQuery(e.target.value)}
+                        placeholder='e.g. Invoice # or Chapter'
+                      />
+                    </div>
+                    <div className="form-group">
+                      <label className="form-label" htmlFor="split-text-mode">Split Trigger</label>
+                      <select
+                        id="split-text-mode"
+                        className="form-select"
+                        value={splitTextMode}
+                        onChange={(e) => setSplitTextMode(e.target.value as 'contains' | 'changes')}
+                      >
+                        <option value="contains">Start new PDF when page contains text</option>
+                        <option value="changes">Start new PDF when value after marker changes</option>
+                      </select>
+                    </div>
+                  </>
+                )}
+
+                {tool.id === 'unlock-pdf' && (
+                  <div className="form-group">
+                    <label className="form-label" htmlFor="unlock-password-input">
+                      PDF Password (optional for restriction-only PDFs)
+                    </label>
+                    <input
+                      id="unlock-password-input"
+                      type="password"
+                      className="form-input"
+                      value={unlockPassword}
+                      onChange={(e) => setUnlockPassword(e.target.value)}
+                      placeholder="Enter document password if encrypted..."
+                    />
+                  </div>
+                )}
+
+                {tool.id === 'bates-numbering' && (
+                  <>
+                    <div className="form-group">
+                      <label className="form-label" htmlFor="bates-prefix">Prefix</label>
+                      <input
+                        id="bates-prefix"
+                        type="text"
+                        className="form-input"
+                        value={batesPrefix}
+                        onChange={(e) => setBatesPrefix(e.target.value)}
+                      />
+                    </div>
+                    <div className="form-group" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                      <div>
+                        <label className="form-label" htmlFor="bates-start">Start #</label>
+                        <input
+                          id="bates-start"
+                          type="number"
+                          min={1}
+                          className="form-input"
+                          value={batesStart}
+                          onChange={(e) => setBatesStart(Math.max(1, Number(e.target.value) || 1))}
+                        />
+                      </div>
+                      <div>
+                        <label className="form-label" htmlFor="bates-digits">Digits</label>
+                        <input
+                          id="bates-digits"
+                          type="number"
+                          min={2}
+                          max={10}
+                          className="form-input"
+                          value={batesDigits}
+                          onChange={(e) => setBatesDigits(Math.max(2, Math.min(10, Number(e.target.value) || 6)))}
+                        />
+                      </div>
+                    </div>
+                    <div className="form-group">
+                      <label className="form-label" htmlFor="bates-pos">Position</label>
+                      <select
+                        id="bates-pos"
+                        className="form-select"
+                        value={batesPosition}
+                        onChange={(e) => setBatesPosition(e.target.value as any)}
+                      >
+                        <option value="bottom-right">Bottom Right</option>
+                        <option value="bottom-left">Bottom Left</option>
+                        <option value="top-right">Top Right</option>
+                        <option value="top-left">Top Left</option>
+                      </select>
+                    </div>
+                  </>
+                )}
+
+                {tool.id === 'create-bookmarks' && (
+                  <div className="form-group">
+                    <label className="form-label" htmlFor="bookmarks-textarea">
+                      Bookmarks (one per line: Page: Title)
+                    </label>
+                    <textarea
+                      id="bookmarks-textarea"
+                      className="form-input"
+                      rows={5}
+                      value={bookmarksText}
+                      onChange={(e) => setBookmarksText(e.target.value)}
+                      placeholder={'1: Introduction\n4: Financials'}
+                    />
+                  </div>
+                )}
+
+                {tool.id === 'header-footer' && (
+                  <>
+                    <div className="form-group">
+                      <label className="form-label" htmlFor="hf-header">Header Text</label>
+                      <input
+                        id="hf-header"
+                        type="text"
+                        className="form-input"
+                        value={headerText}
+                        onChange={(e) => setHeaderText(e.target.value)}
+                        placeholder="Optional header (supports {page}, {total})"
+                      />
+                    </div>
+                    <div className="form-group">
+                      <label className="form-label" htmlFor="hf-footer">Footer Text</label>
+                      <input
+                        id="hf-footer"
+                        type="text"
+                        className="form-input"
+                        value={footerText}
+                        onChange={(e) => setFooterText(e.target.value)}
+                        placeholder="Page {page} of {total}"
+                      />
+                    </div>
+                    <div className="form-group">
+                      <label className="form-label" htmlFor="hf-align">Alignment</label>
+                      <select
+                        id="hf-align"
+                        className="form-select"
+                        value={headerFooterAlign}
+                        onChange={(e) => setHeaderFooterAlign(e.target.value as 'left' | 'center' | 'right')}
+                      >
+                        <option value="left">Left</option>
+                        <option value="center">Center</option>
+                        <option value="right">Right</option>
+                      </select>
+                    </div>
+                  </>
+                )}
+
+                {tool.id === 'nup-pdf' && (
+                  <>
+                    <div className="form-group">
+                      <label className="form-label">Pages Per Sheet</label>
+                      <div className="options-grid-2">
+                        {([2, 4, 6, 9] as const).map((n) => (
+                          <button
+                            key={n}
+                            type="button"
+                            className={`options-pill ${nupPagesPerSheet === n ? 'active' : ''}`}
+                            onClick={() => setNupPagesPerSheet(n)}
+                          >
+                            {n}-up
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="form-group">
+                      <label className="form-label" htmlFor="nup-paper">Paper Size</label>
+                      <select
+                        id="nup-paper"
+                        className="form-select"
+                        value={nupPaperSize}
+                        onChange={(e) => setNupPaperSize(e.target.value as 'a4' | 'letter')}
+                      >
+                        <option value="a4">A4</option>
+                        <option value="letter">US Letter</option>
+                      </select>
+                    </div>
+                  </>
+                )}
+
+                {tool.id === 'rename-pdf' && (
+                  <>
+                    <div className="form-group">
+                      <label className="form-label" htmlFor="rename-prefix">Text Prefix to Match (optional)</label>
+                      <input
+                        id="rename-prefix"
+                        type="text"
+                        className="form-input"
+                        value={renamePrefixMarker}
+                        onChange={(e) => setRenamePrefixMarker(e.target.value)}
+                        placeholder='e.g. "Invoice #" or "Name:"'
+                      />
+                    </div>
+                    <div className="form-group">
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        style={{ width: '100%' }}
+                        onClick={async () => {
+                          if (!files[0]) return;
+                          const { suggestPdfFilenameFromContent } = await import('../../services/pdf/advancedEditAndStamp');
+                          const suggested = await suggestPdfFilenameFromContent(files[0], renamePrefixMarker);
+                          setRenameTargetName(suggested);
+                        }}
+                      >
+                        Auto-Suggest Filename from Page 1
+                      </Button>
+                    </div>
+                    <div className="form-group">
+                      <label className="form-label" htmlFor="rename-target">New Filename (.pdf)</label>
+                      <input
+                        id="rename-target"
+                        type="text"
+                        className="form-input"
+                        value={renameTargetName}
+                        onChange={(e) => setRenameTargetName(e.target.value)}
+                        placeholder={files[0]?.name.replace(/\.pdf$/i, '') || 'document'}
+                      />
+                    </div>
+                  </>
+                )}
+
+                {tool.id === 'resize-pdf' && (
+                  <>
+                    <div className="form-group">
+                      <label className="form-label" htmlFor="resize-target">Target Paper Size</label>
+                      <select
+                        id="resize-target"
+                        className="form-select"
+                        value={resizeTargetSize}
+                        onChange={(e) => setResizeTargetSize(e.target.value as 'a4' | 'letter' | 'legal' | 'a3')}
+                      >
+                        <option value="a4">A4</option>
+                        <option value="letter">US Letter</option>
+                        <option value="legal">US Legal</option>
+                        <option value="a3">A3</option>
+                      </select>
+                    </div>
+                    <div className="form-group">
+                      <label className="form-label" htmlFor="resize-margin">Page Margin (pt)</label>
+                      <input
+                        id="resize-margin"
+                        type="number"
+                        min={0}
+                        max={144}
+                        className="form-input"
+                        value={resizeMarginPt}
+                        onChange={(e) => setResizeMarginPt(Math.max(0, Math.min(144, Number(e.target.value) || 0)))}
                       />
                     </div>
                   </>

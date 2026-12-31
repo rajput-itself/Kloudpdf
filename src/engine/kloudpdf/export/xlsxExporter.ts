@@ -143,22 +143,41 @@ function populateWorksheet(
     rowOffset += tbl.rows.length;
   });
 
-  // Auto-fit column widths conservatively across all written rows
+  // Auto-fit column widths conservatively across all written rows (accounting for bold headers and formatted numbers)
   const colWidths = new Map<number, number>();
   for (const tbl of tables) {
-    for (const row of tbl.rows) {
+    const hdrRows = tbl.headerRowCount ?? 1;
+    for (let r = 0; r < tbl.rows.length; r++) {
+      const row = tbl.rows[r]!;
       for (let c = 0; c < row.length; c++) {
         const val = row[c] || '';
         const longestLine = val
           .split('\n')
           .reduce((m, part) => Math.max(m, part.length), 0);
+        const extraPad = r < hdrRows ? 6 : 5;
         const cur = colWidths.get(c + 1) ?? 10;
-        colWidths.set(c + 1, Math.max(cur, Math.min(50, longestLine + 4)));
+        colWidths.set(c + 1, Math.max(cur, Math.min(55, longestLine + extraPad)));
       }
     }
   }
   for (const [colIdx, width] of colWidths.entries()) {
     ws.getColumn(colIdx).width = width;
+  }
+
+  // Freeze header row and enable AutoFilter on single-table sheets for better Excel usability
+  if (tables.length === 1) {
+    const tbl = tables[0]!;
+    const hdrRows = Math.max(1, tbl.headerRowCount ?? 1);
+    const colCount = tbl.rows[0]?.length ?? 0;
+    if (tbl.rows.length > hdrRows && colCount > 0) {
+      ws.views = [{ state: 'frozen', ySplit: hdrRows }];
+      if ((tbl.merges?.length ?? 0) === 0 && hdrRows === 1) {
+        ws.autoFilter = {
+          from: { row: 1, column: 1 },
+          to: { row: tbl.rows.length, column: colCount },
+        };
+      }
+    }
   }
 }
 
@@ -187,7 +206,8 @@ export async function exportCanonicalWorkbook(
         csvLines.push(row.map((cell) => escapeCsvCell(cell)).join(','));
       }
     });
-    const csvBytes = new TextEncoder().encode(csvLines.join('\n'));
+    // Prepend UTF-8 BOM so Excel opens Unicode currencies and multilingual OCR text without mojibake
+    const csvBytes = new TextEncoder().encode('\uFEFF' + csvLines.join('\n'));
     return {
       blob: toBlob(csvBytes, 'text/csv;charset=utf-8'),
       filename: `${cleanBase}_tables.csv`,

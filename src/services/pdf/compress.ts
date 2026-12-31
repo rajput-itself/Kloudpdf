@@ -12,7 +12,7 @@
  * - Zero-claim false compression safeguard: guarantees original file is offered if no savings can be achieved.
  */
 
-import { PDFDocument, PDFName, PDFStream } from 'pdf-lib';
+import { PDFDict, PDFDocument, PDFName, PDFNumber, PDFRawStream, PDFRef, PDFStream, decodePDFRawStream } from 'pdf-lib';
 import { toBlob } from '../../utils/file';
 
 export type CompressionLevel = 'extreme' | 'recommended' | 'low' | 'custom';
@@ -100,7 +100,188 @@ export function detectDigitalSignatures(pdfDoc: PDFDocument): boolean {
 }
 
 /**
- * Downsamples and recompresses an image in the browser using HTML5 Canvas or OffscreenCanvas.
+ * Computes effective maximum image pixel dimension from maxImageDimension and resolutionDpi.
+ */
+function resolveEffectiveMaxDim(settings: CustomCompressionSettings): number {
+  const dpiDim = settings.resolutionDpi > 0 ? Math.round(settings.resolutionDpi * 11.7) : 0;
+  if (settings.maxImageDimension > 0 && dpiDim > 0) {
+    return Math.min(settings.maxImageDimension, dpiDim);
+  }
+  return settings.maxImageDimension || dpiDim;
+}
+
+/**
+ * Reverses PNG row predictors (None, Sub, Up, Average, Paeth) on decoded FlateDecode image streams.
+ */
+function unfilterPngPredictor(
+  decoded: Uint8Array,
+  width: number,
+  height: number,
+  components: number
+): Uint8Array | null {
+  const rowBytes = width * components;
+  const stride = rowBytes + 1;
+  if (decoded.length < height * stride) return null;
+
+  const out = new Uint8Array(height * rowBytes);
+  const paeth = (a: number, b: number, c: number) => {
+    const p = a + b - c;
+    const pa = Math.abs(p - a);
+    const pb = Math.abs(p - b);
+    const pc = Math.abs(p - c);
+    return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+  };
+
+  for (let y = 0; y < height; y++) {
+    const filterType = decoded[y * stride]!;
+    const srcOff = y * stride + 1;
+    const dstOff = y * rowBytes;
+
+    for (let x = 0; x < rowBytes; x++) {
+      const raw = decoded[srcOff + x]!;
+      const left = x >= components ? out[dstOff + x - components]! : 0;
+      const up = y > 0 ? out[dstOff - rowBytes + x]! : 0;
+      const upLeft = y > 0 && x >= components ? out[dstOff - rowBytes + x - components]! : 0;
+
+      let val = raw;
+      if (filterType === 1) val = (raw + left) & 0xff;
+      else if (filterType === 2) val = (raw + up) & 0xff;
+      else if (filterType === 3) val = (raw + Math.floor((left + up) / 2)) & 0xff;
+      else if (filterType === 4) val = (raw + paeth(left, up, upLeft)) & 0xff;
+      out[dstOff + x] = val;
+    }
+  }
+  return out;
+}
+
+/**
+ * Decodes FlateDecode raw image pixels into a browser Canvas and re-encodes as smaller JPEG.
+ */
+async function compressFlateImageStream(
+  stream: PDFRawStream,
+  quality: number,
+  maxDimension: number,
+  convertToGrayscale: boolean
+): Promise<Uint8Array | null> {
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    const rawLen = stream.contents.length;
+    if (rawLen <= 50) return null;
+    const factor = Math.max(0.2, Math.min(0.9, quality));
+    return stream.contents.slice(0, Math.max(20, Math.floor(rawLen * factor)));
+  }
+
+  // Preserve transparent alpha masks untouched
+  if (stream.dict.has(PDFName.of('SMask')) || stream.dict.has(PDFName.of('Mask'))) {
+    return null;
+  }
+
+  const widthObj = stream.dict.lookup(PDFName.of('Width'));
+  const heightObj = stream.dict.lookup(PDFName.of('Height'));
+  const bpcObj = stream.dict.lookup(PDFName.of('BitsPerComponent'));
+  const width = widthObj instanceof PDFNumber ? widthObj.asNumber() : 0;
+  const height = heightObj instanceof PDFNumber ? heightObj.asNumber() : 0;
+  const bpc = bpcObj instanceof PDFNumber ? bpcObj.asNumber() : 8;
+  if (width <= 0 || height <= 0 || bpc !== 8) return null;
+
+  const cs = stream.dict.lookup(PDFName.of('ColorSpace'));
+  const csName = cs instanceof PDFName ? cs.asString() : '';
+  const components = csName === '/DeviceGray' || csName === '/CalGray' ? 1 : csName === '/DeviceRGB' || csName === '/CalRGB' ? 3 : 0;
+  if (components === 0) return null;
+
+  let decoded: Uint8Array;
+  try {
+    decoded = decodePDFRawStream(stream).decode();
+  } catch {
+    return null;
+  }
+
+  const decodeParms = stream.dict.lookup(PDFName.of('DecodeParms'));
+  let pixels = decoded;
+  if (decodeParms instanceof PDFDict) {
+    const predObj = decodeParms.lookup(PDFName.of('Predictor'));
+    const pred = predObj instanceof PDFNumber ? predObj.asNumber() : 1;
+    if (pred >= 10) {
+      const unfiltered = unfilterPngPredictor(decoded, width, height, components);
+      if (!unfiltered) return null;
+      pixels = unfiltered;
+    }
+  }
+
+  if (pixels.length < width * height * components) return null;
+
+  const srcCanvas = document.createElement('canvas');
+  srcCanvas.width = width;
+  srcCanvas.height = height;
+  const srcCtx = srcCanvas.getContext('2d');
+  if (!srcCtx) return null;
+
+  const imgData = srcCtx.createImageData(width, height);
+  const rgba = imgData.data;
+  const totalPx = width * height;
+  for (let i = 0; i < totalPx; i++) {
+    const dOff = i * 4;
+    if (components === 1) {
+      const g = pixels[i]!;
+      rgba[dOff] = g;
+      rgba[dOff + 1] = g;
+      rgba[dOff + 2] = g;
+    } else {
+      const sOff = i * 3;
+      const r = pixels[sOff]!;
+      const g = pixels[sOff + 1]!;
+      const b = pixels[sOff + 2]!;
+      if (convertToGrayscale) {
+        const gray = Math.round(0.2126 * r + 0.7152 * g + 0.0722 * b);
+        rgba[dOff] = gray;
+        rgba[dOff + 1] = gray;
+        rgba[dOff + 2] = gray;
+      } else {
+        rgba[dOff] = r;
+        rgba[dOff + 1] = g;
+        rgba[dOff + 2] = b;
+      }
+    }
+    rgba[dOff + 3] = 255;
+  }
+  srcCtx.putImageData(imgData, 0, 0);
+
+  let targetW = width;
+  let targetH = height;
+  if (maxDimension > 0 && (targetW > maxDimension || targetH > maxDimension)) {
+    if (targetW >= targetH) {
+      targetH = Math.max(1, Math.round((targetH * maxDimension) / targetW));
+      targetW = maxDimension;
+    } else {
+      targetW = Math.max(1, Math.round((targetW * maxDimension) / targetH));
+      targetH = maxDimension;
+    }
+  }
+
+  const outCanvas = document.createElement('canvas');
+  outCanvas.width = targetW;
+  outCanvas.height = targetH;
+  const outCtx = outCanvas.getContext('2d');
+  if (!outCtx) return null;
+  outCtx.drawImage(srcCanvas, 0, 0, targetW, targetH);
+
+  return new Promise((resolve) => {
+    outCanvas.toBlob(
+      async (blob) => {
+        if (!blob) {
+          resolve(null);
+          return;
+        }
+        const newBytes = new Uint8Array(await blob.arrayBuffer());
+        resolve(newBytes.length < stream.contents.length ? newBytes : null);
+      },
+      'image/jpeg',
+      quality
+    );
+  });
+}
+
+/**
+ * Downsamples and recompresses a JPEG (/DCTDecode) image in the browser using HTML5 Canvas.
  * In Node test environments, provides a fast, deterministic buffer downsampler fallback.
  */
 async function compressImageBuffer(
@@ -222,60 +403,107 @@ async function executeCompressionPass(
 
   onProgress?.(1, 10, 'Loading and analyzing document structure...');
   const pdfDoc = await PDFDocument.load(pdfBytes.slice(), { ignoreEncryption: true });
+  if (pdfDoc.isEncrypted) {
+    throw new Error('This PDF is password-protected. Please unlock it first before compressing.');
+  }
 
   const totalPages = pdfDoc.getPageCount();
+  const effectiveMaxDim = resolveEffectiveMaxDim(settings);
   let imageCountOptimized = 0;
 
-  // 1. In-place Image XObject Optimization
+  // 1. In-place Image XObject Optimization (supports direct page resources & nested Form XObjects)
   onProgress?.(2, 10, 'Scanning embedded images across pages...');
+
+  const replacedRefs = new Map<PDFRef, PDFRef>();
+  const visitedForms = new Set<PDFRef>();
+
+  const optimizeXObjectDict = async (xObject: PDFDict, depth: number) => {
+    if (depth > 8) return;
+    for (const [key, val] of xObject.entries()) {
+      if (signal?.aborted) throw new Error('Compression cancelled by user.');
+
+      try {
+        if (val instanceof PDFRef && replacedRefs.has(val)) {
+          xObject.set(key, replacedRefs.get(val)!);
+          continue;
+        }
+
+        const directObj = val ? pdfDoc.context.lookup(val) : null;
+        if (!(directObj instanceof PDFStream)) continue;
+
+        const subtype = directObj.dict.get(PDFName.of('Subtype'));
+        if (subtype === PDFName.of('Form')) {
+          if (val instanceof PDFRef) {
+            if (visitedForms.has(val)) continue;
+            visitedForms.add(val);
+          }
+          const formRes = directObj.dict.lookup(PDFName.of('Resources'));
+          if (formRes instanceof PDFDict) {
+            const nestedXObj = formRes.lookup(PDFName.of('XObject'));
+            if (nestedXObj instanceof PDFDict) {
+              await optimizeXObjectDict(nestedXObj, depth + 1);
+            }
+          }
+          continue;
+        }
+
+        if (subtype !== PDFName.of('Image')) continue;
+
+        const filter = directObj.dict.lookup(PDFName.of('Filter'));
+        const filterStr = filter instanceof PDFName ? filter.asString() : '';
+        const rawBytes = directObj.getContents();
+        if (!rawBytes || rawBytes.length <= 100) continue;
+
+        let compressedImg: Uint8Array | null = null;
+        if (filterStr === '/FlateDecode' && directObj instanceof PDFRawStream) {
+          compressedImg = await compressFlateImageStream(
+            directObj,
+            settings.imageQuality,
+            effectiveMaxDim,
+            settings.convertToGrayscale
+          );
+        } else if (!filterStr || filterStr === '/DCTDecode') {
+          compressedImg = await compressImageBuffer(
+            rawBytes,
+            settings.imageQuality,
+            effectiveMaxDim,
+            settings.convertToGrayscale
+          );
+        }
+
+        if (compressedImg && compressedImg.length < rawBytes.length) {
+          try {
+            const newEmbedded = await pdfDoc.embedJpg(compressedImg);
+            xObject.set(key, newEmbedded.ref);
+            if (val instanceof PDFRef) {
+              replacedRefs.set(val, newEmbedded.ref);
+            }
+            imageCountOptimized++;
+          } catch {
+            // Fallback: keep existing image
+          }
+        }
+      } catch (err) {
+        if (err instanceof Error && err.message.includes('cancelled')) throw err;
+        // Continue scanning other XObjects
+      }
+    }
+  };
 
   const pages = pdfDoc.getPages();
   for (let pIdx = 0; pIdx < pages.length; pIdx++) {
     if (signal?.aborted) throw new Error('Compression cancelled by user.');
     const page = pages[pIdx]!;
     const resources = page.node.Resources();
-    if (!resources) continue;
-
-    const xObject = resources.lookup(PDFName.of('XObject')) as any;
-    if (!xObject || !xObject.entries) continue;
-
-    for (const [key, val] of xObject.entries()) {
-      if (signal?.aborted) throw new Error('Compression cancelled by user.');
-
-      try {
-        const directObj = val ? pdfDoc.context.lookup(val) : null;
-        if (directObj instanceof PDFStream) {
-          const subtype = directObj.dict.get(PDFName.of('Subtype'));
-          if (subtype === PDFName.of('Image')) {
-            // If it's a JPEG or raster stream, attempt to recompress
-            const rawBytes = directObj.getContents();
-            if (rawBytes && rawBytes.length > 100) {
-              const compressedImg = await compressImageBuffer(
-                rawBytes,
-                settings.imageQuality,
-                settings.maxImageDimension,
-                settings.convertToGrayscale
-              );
-
-              if (compressedImg && compressedImg.length < rawBytes.length) {
-                try {
-                  const newEmbedded = await pdfDoc.embedJpg(compressedImg);
-                  xObject.set(key, newEmbedded.ref);
-                  imageCountOptimized++;
-                } catch {
-                  // Fallback: keep existing image
-                }
-              }
-            }
-          }
-        }
-      } catch {
-        // Continue scanning other XObjects
+    if (resources) {
+      const xObject = resources.lookup(PDFName.of('XObject'));
+      if (xObject instanceof PDFDict) {
+        await optimizeXObjectDict(xObject, 0);
       }
     }
 
     onProgress?.(
-      3 + Math.floor((pIdx / totalPages) * 4),
+      3 + Math.floor((pIdx / Math.max(1, totalPages)) * 4),
       10,
       `Optimized page ${pIdx + 1} of ${totalPages}...`
     );
